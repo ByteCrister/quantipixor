@@ -14,7 +14,6 @@ import {
   SiFramer,
   SiRadixui,
   SiHuggingface,
-  SiOpenai,
   SiVercel,
   SiMongodb,
   SiStripe,
@@ -33,6 +32,7 @@ import {
   Users,
   CreditCard,
   GitBranch,
+  Cpu,
 } from "lucide-react";
 
 import { SOCIAL_LINKS } from "@/const/social-links.const";
@@ -143,7 +143,7 @@ const ALL_TECH = [
   { label: "@imgly/background-removal" },
   { icon: SiHuggingface, label: "HuggingFace" },
   { label: "Gradio" },
-  { icon: SiOpenai, label: "Groq SDK" },
+  { icon: Cpu, label: "Groq SDK" },
   { label: "Upstash Redis" },
   { icon: SiVercel, label: "Vercel Blob" },
   { icon: SiMongodb, label: "MongoDB" },

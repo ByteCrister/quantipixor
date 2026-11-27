@@ -14,7 +14,7 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
         throw new ApiError("Valid Stripe secret key is required", 400);
     }
 
-    const stripe = new Stripe(secretKey, { apiVersion: "2026-04-22.dahlia" });
+    const stripe = new Stripe(secretKey, { apiVersion: "2026-11-18.endive" });
 
     if (!email || !name) {
         throw new ApiError("Email and name are required", 400);

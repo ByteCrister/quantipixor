@@ -1,30 +1,44 @@
-"use client";
+// Server Component — all meaningful hero text, headings, badges, stats,
+// and CTA links are rendered on the server for SEO, LCP, and non-JS fallback.
+// Animations are applied progressively via MotionUiWrappers and HeroTypewriter.
 
 import React from "react";
-import { motion, Variants } from "framer-motion";
-import { ArrowRight, Sparkles, Layers, PanelsTopLeft } from "lucide-react";
-import { TypeAnimation } from "react-type-animation";
+import Link from "next/link";
+import { ArrowRight, Layers, PanelsTopLeft, Sparkles } from "lucide-react";
 
+import { AnimateOnMount, PulseGlow } from "@/components/global/MotionUiWrappers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useRouter } from "next/navigation";
+import { HeroTypewriter } from "./client/HeroTypewriter";
 
-const fadeUp: Variants = {
-  hidden: { opacity: 0, y: 24 },
-  show: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: 0.08 * i, duration: 0.55, ease: [0.22, 1, 0.36, 1] as const },
-  }),
-};
+const heroStats = [
+  { label: "Tools Available", value: "10+", tone: "text-[#1856FF]" },
+  { label: "Privacy", value: "100% local", tone: "text-[#07CA6B]" },
+  {
+    label: "AI Features",
+    value: "BG Remove · OCR",
+    tone: "text-[#3A344E] dark:text-white/80",
+  },
+  { label: "Server Uploads", value: "zero required", tone: "text-[#E89558]" },
+] as const;
+
+const typewriterSequence = [
+  "AI background removal",
+  1500,
+  "batch image compression",
+  1500,
+  "OCR text extraction",
+  1500,
+  "diagram generation",
+  1500,
+  "favicon creation",
+  1500,
+  "mock data tools",
+  1500,
+];
 
 const HeroSection: React.FC = () => {
-  const router = useRouter();
-
-  const handleExploreTools = () => router.push("/image/batch-compressor");
-  const handleDiagramStudio = () => router.push("/diagrams");
-
   return (
     <section
       className="relative isolate overflow-hidden px-4 pb-20 pt-16 md:pb-28 md:pt-24"
@@ -40,11 +54,8 @@ const HeroSection: React.FC = () => {
 
       <div className="relative mx-auto max-w-5xl text-center">
         {/* Badges row */}
-        <motion.div
-          custom={0}
-          initial="hidden"
-          animate="show"
-          variants={fadeUp}
+        <AnimateOnMount
+          index={0}
           className="flex flex-wrap items-center justify-center gap-2"
         >
           <Badge variant="success" className="font-mono text-[10px] tracking-[0.16em]">
@@ -53,131 +64,90 @@ const HeroSection: React.FC = () => {
           <Badge variant="outline" className="font-mono text-[10px] tracking-[0.16em]">
             100% Private
           </Badge>
-          <Badge variant="secondary" className="hidden sm:inline-flex font-mono text-[10px] tracking-[0.16em]">
+          <Badge
+            variant="secondary"
+            className="hidden sm:inline-flex font-mono text-[10px] tracking-[0.16em]"
+          >
             No Sign-up
           </Badge>
-        </motion.div>
+        </AnimateOnMount>
 
         {/* Tagline pill */}
-        <motion.div
-          custom={1}
-          initial="hidden"
-          animate="show"
-          variants={fadeUp}
-          className="mt-6 flex justify-center"
-        >
+        <AnimateOnMount index={1} className="mt-6 flex justify-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#1856FF]/25 bg-[#1856FF]/8 px-4 py-1.5 text-xs font-medium text-[#1856FF] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.35)] backdrop-blur-md dark:text-[#a5c4ff]">
             <Sparkles className="h-3.5 w-3.5" aria-hidden />
             Image Tools · Developer Utilities · AI-Powered
           </span>
-        </motion.div>
+        </AnimateOnMount>
 
         {/* H1 */}
-        <motion.h1
-          id="hero-heading"
-          custom={2}
-          initial="hidden"
-          animate="show"
-          variants={fadeUp}
-          className="mt-8 text-balance text-4xl font-extrabold tracking-tight text-[#141414] dark:text-white md:text-5xl lg:text-6xl lg:leading-[1.05]"
-        >
-          <span className="bg-linear-to-br from-[#3A344E] via-[#1856FF] to-[#3A344E] bg-clip-text text-transparent dark:from-white dark:via-[#a5b4fc] dark:to-white">
-            One Suite. Every Tool.
-          </span>
-          <br />
-          <span className="bg-linear-to-r from-[#141414] via-[#1856FF] to-[#141414] bg-clip-text text-transparent dark:from-white dark:via-[#93c5fd] dark:to-white">
-            Private, Fast, and Free.
-          </span>
-        </motion.h1>
+        <AnimateOnMount index={2} className="mt-8">
+          <h1
+            id="hero-heading"
+            className="text-balance text-4xl font-extrabold tracking-tight text-[#141414] dark:text-white md:text-5xl lg:text-6xl lg:leading-[1.05]"
+          >
+            <span className="bg-linear-to-br from-[#3A344E] via-[#1856FF] to-[#3A344E] bg-clip-text text-transparent dark:from-white dark:via-[#a5b4fc] dark:to-white">
+              One Suite. Every Tool.
+            </span>
+            <br />
+            <span className="bg-linear-to-r from-[#141414] via-[#1856FF] to-[#141414] bg-clip-text text-transparent dark:from-white dark:via-[#93c5fd] dark:to-white">
+              Private, Fast, and Free.
+            </span>
+          </h1>
+        </AnimateOnMount>
 
         {/* Subtitle */}
-        <motion.p
-          custom={3}
-          initial="hidden"
-          animate="show"
-          variants={fadeUp}
-          className="mx-auto mt-5 max-w-2xl text-pretty text-lg text-[#141414]/72 md:text-xl dark:text-white/70"
-        >
-          Quantipixor gives you a complete toolkit for images and development — compress, convert,
-          remove backgrounds, extract text, generate favicons, build diagrams, and explore mock data.
-          Everything runs in your browser with{" "}
-          <span className="font-semibold text-[#141414] dark:text-white/90">zero privacy trade-offs</span>.
-        </motion.p>
+        <AnimateOnMount index={3}>
+          <p className="mx-auto mt-5 max-w-2xl text-pretty text-lg text-[#141414]/72 md:text-xl dark:text-white/70">
+            Quantipixor gives you a complete toolkit for images and development — compress, convert,
+            remove backgrounds, extract text, generate favicons, build diagrams, and explore mock data.
+            Everything runs in your browser with{" "}
+            <span className="font-semibold text-[#141414] dark:text-white/90">
+              zero privacy trade-offs
+            </span>
+            .
+          </p>
+        </AnimateOnMount>
 
-        {/* Typing animation */}
-        <motion.div
-          custom={3.5}
-          initial="hidden"
-          animate="show"
-          variants={fadeUp}
-          className="mt-4 flex justify-center"
-        >
+        {/* Typing animation — initial phrase server-rendered inside HeroTypewriter */}
+        <AnimateOnMount index={3.5} className="mt-4 flex justify-center">
           <div className="inline-flex items-center gap-2 rounded-full bg-[#1856FF]/10 px-5 py-2 text-base font-medium text-[#1856FF] backdrop-blur-sm dark:bg-[#1856FF]/20 dark:text-[#a5c4ff]">
             <span className="inline-flex items-center gap-1 text-[#141414]/60 dark:text-white/50">
               <Sparkles className="h-4 w-4" aria-hidden />
               It&apos;s
             </span>
-            <TypeAnimation
-              sequence={[
-                "AI background removal",
-                1500,
-                "batch image compression",
-                1500,
-                "OCR text extraction",
-                1500,
-                "diagram generation",
-                1500,
-                "favicon creation",
-                1500,
-                "mock data tools",
-                1500,
-              ]}
-              wrapper="span"
-              speed={40}
-              repeat={Infinity}
-              className="font-semibold"
-            />
+            <HeroTypewriter sequence={typewriterSequence} className="font-semibold">
+              AI background removal
+            </HeroTypewriter>
           </div>
-        </motion.div>
+        </AnimateOnMount>
 
-        {/* CTA buttons */}
-        <motion.div
-          custom={4}
-          initial="hidden"
-          animate="show"
-          variants={fadeUp}
+        {/* CTA links */}
+        <AnimateOnMount
+          index={4}
           className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-5"
         >
           <Button
+            asChild
             size="lg"
             className="min-w-50 shadow-[0_16px_40px_-12px_rgba(24,86,255,0.65)]"
-            onClick={handleExploreTools}
-            aria-label="Explore all Quantipixor tools"
           >
-            <Layers className="h-5 w-5" aria-hidden />
-            Explore All Tools
-            <ArrowRight className="h-4 w-4 opacity-90" aria-hidden />
+            <Link href="/image/batch-compressor">
+              <Layers className="h-5 w-5" aria-hidden />
+              Explore All Tools
+              <ArrowRight className="h-4 w-4 opacity-90" aria-hidden />
+            </Link>
           </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            className="min-w-50"
-            onClick={handleDiagramStudio}
-            aria-label="Open Diagram Studio"
-          >
-            <PanelsTopLeft className="h-5 w-5" aria-hidden />
-            Diagram Studio
+          <Button asChild size="lg" variant="outline" className="min-w-50">
+            <Link href="/diagrams">
+              <PanelsTopLeft className="h-5 w-5" aria-hidden />
+              Diagram Studio
+            </Link>
           </Button>
-        </motion.div>
+        </AnimateOnMount>
 
         {/* Showcase card */}
-        <motion.div
-          custom={5}
-          initial="hidden"
-          animate="show"
-          variants={fadeUp}
-          className="mt-16 flex justify-center px-2"
-        >
+        <AnimateOnMount index={5} className="mt-16 flex justify-center px-2">
           <div className="relative w-full max-w-2xl">
             <div
               className="absolute -inset-4 rounded-4xl bg-linear-to-tr from-[#1856FF]/25 via-transparent to-[#3A344E]/20 opacity-80 blur-2xl dark:opacity-100"
@@ -202,12 +172,7 @@ const HeroSection: React.FC = () => {
                 </div>
 
                 <div className="grid w-full max-w-xs grid-cols-2 gap-3 sm:max-w-none">
-                  {[
-                    { label: "Tools Available", value: "10+", tone: "text-[#1856FF]" },
-                    { label: "Privacy", value: "100% local", tone: "text-[#07CA6B]" },
-                    { label: "AI Features", value: "BG Remove · OCR", tone: "text-[#3A344E] dark:text-white/80" },
-                    { label: "Server Uploads", value: "zero required", tone: "text-[#E89558]" },
-                  ].map((stat) => (
+                  {heroStats.map((stat) => (
                     <div
                       key={stat.label}
                       className="rounded-xl border border-black/5 bg-black/2 px-3 py-3 text-left dark:border-white/10 dark:bg-white/4"
@@ -222,14 +187,14 @@ const HeroSection: React.FC = () => {
               </CardContent>
             </Card>
 
-            <motion.div
+            <PulseGlow
               className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#1856FF]/20 blur-2xl"
-              animate={{ opacity: [0.5, 0.9, 0.5], scale: [1, 1.05, 1] }}
-              transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
-              aria-hidden
+              opacityRange={[0.5, 0.9, 0.5]}
+              scaleRange={[1, 1.05, 1]}
+              duration={5}
             />
           </div>
-        </motion.div>
+        </AnimateOnMount>
       </div>
     </section>
   );

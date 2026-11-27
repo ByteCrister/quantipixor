@@ -53,8 +53,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: seoTitle,
     description: seoDescription,
-    // creator: "@your_twitter_handle",  
-    // images: ["/og-home.png"],  
+    images: [{ url: "/og-images/og-landing-page.png", width: 1200, height: 630, alt: "Quantipixor home — batch image compression in your browser" }],
   },
 
   robots: {
@@ -75,8 +74,11 @@ export const metadata: Metadata = {
 };
 
 export default function Home() {
-  const siteOrigin =
-    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const siteOrigin = (
+    process.env.NEXT_PUBLIC_DOMAIN ??
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    "https://quantipixor.vercel.app"
+  ).replace(/\/$/, "");
 
   const jsonLd = {
     "@context": "https://schema.org",

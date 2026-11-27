@@ -1,5 +1,6 @@
-// QuantipixorIcon.tsx
-"use client";
+﻿// QuantipixorIcon.tsx
+// React Server Component -- pure SVG, no hooks or browser APIs.
+// No "use client" directive: this component is safely used in Server Components.
 
 export type QuantipixorIconProps = {
   className?: string;
@@ -7,7 +8,7 @@ export type QuantipixorIconProps = {
 };
 
 /**
- * Quantipixor brand mark — bold, modern 'Q' letter icon.
+ * Quantipixor brand mark â€” bold, modern 'Q' letter icon.
  */
 export default function QuantipixorIcon({
   className = "h-6 w-6",

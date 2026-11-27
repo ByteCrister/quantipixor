@@ -1,9 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { env } from "@huggingface/transformers";
-
-env.useBrowserCache = true;
-env.allowLocalModels = false;
 
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -17,7 +13,9 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_DOMAIN ?? "http://localhost:3000",
+    process.env.NEXT_PUBLIC_DOMAIN ??
+      process.env.NEXT_PUBLIC_SITE_URL ??
+      "https://quantipixor.vercel.app",
   ),
 
   title: {
@@ -99,8 +97,15 @@ export default function RootLayout({
       className={cn("h-full", "antialiased", plusJakarta.variable, jetbrainsMono.variable, "font-sans", geist.variable)}
     >
       <body className="flex min-h-full flex-col font-sans text-foreground">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-full focus:bg-[#1856FF] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+        >
+          Skip to main content
+        </a>
         <SmoothScroll>
           <Header />
+          <span id="main-content" tabIndex={-1} className="sr-only outline-none" />
           {children}
           <Footer />
           <Toaster />

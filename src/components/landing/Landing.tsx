@@ -1,4 +1,6 @@
-"use client";
+// Server Component — no "use client" needed.
+// This is a pure layout orchestrator; each section manages its own
+// client boundary internally, keeping the top-level tree server-rendered.
 
 import React from "react";
 import HeroSection from "./HeroSection";

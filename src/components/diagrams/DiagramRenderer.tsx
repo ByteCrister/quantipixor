@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import mermaid from "mermaid";
-import pako from "pako";
+import { deflateRaw } from "pako";
 import { DIAGRAM_TYPE_META, ENGINE_META, type DiagramType, type DiagramEngine } from "@/types/diagram.types";
 import { cn } from "@/lib/utils";
 import {
@@ -71,7 +71,7 @@ function getMermaidConfig(dark: boolean) {
 const PLANTUML_SERVER = "https://www.plantuml.com/plantuml/svg";
 
 function encodePlantUML(code: string): string {
-    const deflated = pako.deflateRaw(code, { level: 9 });
+    const deflated = deflateRaw(code, { level: 9 });
     let binaryStr = "";
     for (let i = 0; i < deflated.length; i++) {
         binaryStr += String.fromCharCode(deflated[i]);

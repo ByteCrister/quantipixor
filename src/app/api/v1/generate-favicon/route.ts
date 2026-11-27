@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import JSZip from 'jszip';
-import toIco from 'to-ico';
+import { createIcoBuffer } from '@/utils/image/favicons/createIcoBuffer';
 
 // Unique sizes needed for PNG files
 const PNG_SIZES = [
@@ -60,9 +60,9 @@ export async function POST(req: NextRequest) {
         }
 
         // 3. Collect PNG buffers for ICO (only sizes defined in ICO_SIZES)
-        const icoPngBuffers = ICO_SIZES.map(size => bufferMap.get(size)).filter((buf): buf is Buffer => buf !== undefined);
+        const icoPngBuffers = ICO_SIZES.map(size => bufferMap.get(size)).filter((buf): buf is NonNullable<typeof buf> => buf !== undefined);
         if (icoPngBuffers.length) {
-            const icoBuffer = await toIco(icoPngBuffers);
+            const icoBuffer = await createIcoBuffer(icoPngBuffers);
             zip.file('favicon.ico', icoBuffer);
         }
 

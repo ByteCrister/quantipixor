@@ -57,6 +57,7 @@ export function useSafeReducedMotion(): boolean {
 // ---------------------------------------------------------------------------
 export type MotionTag =
   | "div"
+  | "main"
   | "li"
   | "ul"
   | "ol"
@@ -75,6 +76,7 @@ export type MotionTag =
 
 const MOTION_COMPONENTS = {
   div: motion.div,
+  main: motion.main,
   li: motion.li,
   ul: motion.ul,
   ol: motion.ol,
@@ -334,19 +336,7 @@ export function PulseGlow({
 export interface AnimateOnMountProps {
   children?: ReactNode;
   className?: string;
-  as?:
-    | "div"
-    | "section"
-    | "article"
-    | "header"
-    | "footer"
-    | "nav"
-    | "span"
-    | "p"
-    | "h1"
-    | "h2"
-    | "h3"
-    | "h4";
+  as?: MotionTag;
   /** Stagger index — multiplied by `staggerStep` to produce the delay. */
   index?: number;
   /** Delay per stagger step in seconds. Defaults to 0.08. */
@@ -355,6 +345,9 @@ export interface AnimateOnMountProps {
   duration?: number;
   /** Vertical offset to animate from. Defaults to 24 (px). */
   yOffset?: number;
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }
 
 export function AnimateOnMount({
@@ -365,12 +358,18 @@ export function AnimateOnMount({
   staggerStep = 0.08,
   duration = 0.55,
   yOffset = 24,
+  id,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: AnimateOnMountProps) {
   const Component = as;
   const delay = Number((staggerStep * index).toFixed(4));
 
   return (
     <Component
+      id={id}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
       className={cn("qx-mount-fade-up", className)}
       style={
         {

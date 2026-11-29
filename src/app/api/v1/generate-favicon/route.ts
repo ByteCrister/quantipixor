@@ -29,10 +29,16 @@ export async function POST(req: NextRequest) {
 
         // Validate file size and type: 10MB max
         if (file.size > 10 * 1024 * 1024) {
-            throw new Error('Image too large (max 5MB)');
+            return NextResponse.json(
+                { error: 'Image too large (max 10MB)' },
+                { status: 413 }
+            );
         }
         if (!file.type.startsWith('image/')) {
-            throw new Error('Invalid file type');
+            return NextResponse.json(
+                { error: 'Invalid file type' },
+                { status: 415 }
+            );
         }
 
         const buffer = Buffer.from(await file.arrayBuffer());
@@ -40,13 +46,14 @@ export async function POST(req: NextRequest) {
 
         // 1. Generate resized PNG buffers for all needed sizes in parallel
         const resizePromises = ALL_SIZES.map(async (size) => {
-            const resized = await sharp(buffer)
-                .resize(size, size, {
-                    fit: 'cover',
-                    withoutEnlargement: true,   // don't upscale if original is smaller
-                })
-                .png()
-                .toBuffer();
+            const pipeline = sharp(buffer).resize(size, size, {
+                fit: 'cover',
+                kernel: 'lanczos3',
+            });
+            if (size <= 48) {
+                pipeline.sharpen({ sigma: 0.6 });
+            }
+            const resized = await pipeline.png().toBuffer();
             return { size, buffer: resized };
         });
 
@@ -89,8 +96,11 @@ export async function POST(req: NextRequest) {
 </browserconfig>`;
         zip.file('browserconfig.xml', browserConfig);
 
-        // Generate 150×150 mstile (if not already present in PNG_SIZES, we add it)
-        const mstileBuffer = await sharp(buffer).resize(150, 150).png().toBuffer();
+        // Generate 150×150 mstile
+        const mstileBuffer = await sharp(buffer)
+            .resize(150, 150, { fit: 'cover', kernel: 'lanczos3' })
+            .png()
+            .toBuffer();
         zip.file('mstile-150x150.png', mstileBuffer);
 
         // 6. Create ZIP and return

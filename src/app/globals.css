@@ -105,4 +105,19 @@ body::before {
     animation: qx-mount-fade-up var(--qx-duration, 0.55s)
       cubic-bezier(0.22, 1, 0.36, 1) var(--qx-delay, 0s) both;
   }
+
+  .qx-faq-details::details-content {
+    transition: block-size 0.28s ease-in-out, content-visibility 0.28s ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.qx-faq-details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.qx-faq-details:not([open])::details-content {
+  block-size: 0;
 }

@@ -1,5 +1,3 @@
-"use client";
-
 // Matches ImageConverterPage's Card / #1856FF / #3A344E token palette
 function Sk({
     className = "",

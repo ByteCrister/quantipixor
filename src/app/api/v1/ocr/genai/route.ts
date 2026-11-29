@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { sanitizeOcrHtml } from "@/utils/image/ocr/sanitizeOcrHtml";
 import sharp from "sharp";
 
 // ===== CONFIG =====
@@ -101,8 +102,10 @@ async function compressImage(file: File): Promise<string> {
   const buffer = Buffer.from(await file.arrayBuffer());
 
   const compressed = await sharp(buffer)
-    .resize(800, 800, { fit: "inside", withoutEnlargement: true }) // smaller = cheaper
-    .jpeg({ quality: 60 }) // aggressive compression
+    .rotate()
+    .flatten({ background: "#ffffff" })
+    .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 85 })
     .toBuffer();
 
   return compressed.toString("base64");
@@ -123,18 +126,17 @@ async function callGemini(base64: string, apiKey: string) {
     const res = await Promise.race([
       genAI.models.generateContent({
         model: "gemini-3-flash-preview",
-        // model: "gemini-2.0-flash",
-        // model: "gemini-2.0-flash-lite",
         contents: [
           {
             role: "user",
             parts: [
               {
-                text: `Extract text from this image and return JSON:
-                {
-                  "html": "...",
-                  "plainText": "..."
-                }`,
+                text: `Extract all readable text accurately from this document image and preserve its structure.
+Return valid JSON matching:
+{
+  "html": "clean semantic HTML using only <h2>, <h3>, <h4>, <p>, <br>, <ul>, <ol>, <li>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <blockquote>, <strong>, <em>, <pre>, <code>",
+  "plainText": "exact plain text preserving paragraphs, lists, and tables"
+}`,
               },
               {
                 inlineData: {
@@ -156,13 +158,15 @@ async function callGemini(base64: string, apiKey: string) {
     if (!text) throw new Error("Empty response");
 
     try {
-      const parsed = JSON.parse(text);
-      return {
-        html: parsed.html || `<pre>${parsed.plainText || text}</pre>`,
-        plainText: parsed.plainText || text,
-      };
+      const parsed = JSON.parse(text) as { html?: string; plainText?: string };
+      const plainText = parsed.plainText || text;
+      const html = sanitizeOcrHtml(
+        parsed.html || `<pre>${plainText.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>`,
+      );
+      return { html, plainText };
     } catch {
-      return { html: `<pre>${text}</pre>`, plainText: text };
+      const escaped = text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return { html: `<pre>${escaped}</pre>`, plainText: text };
     }
   } catch (err) {
     throw err;

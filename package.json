@@ -12,6 +12,7 @@
     "@google/genai": "^3.6.1",
     "@gradio/client": "^2.8.0",
     "@huggingface/inference": "^4.13.33",
+    "@huggingface/transformers": "^4.3.2",
     "@jsquash/avif": "^2.1.1",
     "@jsquash/jpeg": "^1.6.0",
     "@jsquash/oxipng": "^2.3.0",

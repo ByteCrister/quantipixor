@@ -15,10 +15,31 @@ export function withExtension(name: string, ext: string): string {
 }
 
 /**
- * Picks a canvas-friendly MIME type based on filename extension.
+ * Extracts the lowercase file extension without a leading dot, or `null`.
+ */
+export function getFileExtension(name: string): string | null {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return null;
+  return name.slice(dot + 1).toLowerCase();
+}
+
+const ALPHA_CAPABLE_CROP_EXTENSIONS = new Set([
+  "png",
+  "apng",
+  "webp",
+  "svg",
+  "gif",
+  "ico",
+  "cur",
+  "avif",
+]);
+
+/**
+ * Picks a canvas-friendly MIME type based on filename extension, preserving
+ * PNG for formats that commonly carry alpha transparency.
  */
 export function pickCanvasMimeFromName(name: string): "image/png" | "image/jpeg" {
-  const lower = name.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
+  const ext = getFileExtension(name);
+  if (ext && ALPHA_CAPABLE_CROP_EXTENSIONS.has(ext)) return "image/png";
   return "image/jpeg";
 }

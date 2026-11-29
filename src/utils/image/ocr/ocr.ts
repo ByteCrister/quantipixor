@@ -1,167 +1,261 @@
-// utils/image/ocr/ocr.ts
-import { buildLangString, LanguageCode } from "@/const/languages.const";
-import Tesseract from "tesseract.js";
+import {
+  reconstructDocument,
+  reconstructPlainTextDocument,
+  type BlockItem,
+  type LayoutReconstructionStats,
+  type LineItem,
+  type PageLayout,
+  type ParagraphItem,
+  type WordItem,
+} from "./layout-reconstructor";
+import { preprocessImageForOcr } from "./preprocessImage";
+import { sanitizeOcrHtml } from "./sanitizeOcrHtml";
+import type Tesseract from "tesseract.js";
 
-export interface WordWithBBox {
-  text: string;
-  bbox: {
-    x0: number;
-    y0: number;
-    x1: number;
-    y1: number;
-  };
+export interface LocalOcrOptions {
+  langs: string[];
+  enhanceScan?: boolean;
+  autoDeskew?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (progressPercent: number, statusLabel: string) => void;
+}
+
+export interface LocalOcrResult {
+  html: string;
+  plainText: string;
   confidence: number;
+  skewAngleDeg: number;
+  stats: LayoutReconstructionStats;
+  processingTimeMs: number;
 }
 
-export interface LineWithLayout {
-  text: string;
-  words: WordWithBBox[];
-  bbox: {
-    x0: number;
-    y0: number;
-    x1: number;
-    y1: number;
-  };
-  confidence: number;
+let cachedWorker: Tesseract.Worker | null = null;
+let cachedLangKey = "";
+let activeProgressCallback: ((progressPercent: number, statusLabel: string) => void) | undefined;
+
+function mapStatusLabel(status: string): string {
+  switch (status) {
+    case "loading tesseract core":
+      return "Loading OCR WASM runtime...";
+    case "initializing tesseract":
+      return "Initializing OCR engine...";
+    case "loading language traineddata":
+      return "Downloading language training data...";
+    case "initializing api":
+      return "Configuring text recognizer...";
+    case "recognizing text":
+      return "Recognizing layout & text...";
+    default:
+      return status
+        ? status.charAt(0).toUpperCase() + status.slice(1)
+        : "Processing...";
+  }
 }
 
-export interface OCRResult {
-  imageIndex: number;
-  lines: LineWithLayout[];
-  rawText: string;
-  pageDimensions: {
-    width: number;
-    height: number;
-  };
-}
+async function getOrCreateWorker(langKey: string): Promise<Tesseract.Worker> {
+  const { createWorker, PSM } = await import("tesseract.js");
 
-type OCRProgress = { status: string; progress: number };
-
-const OCR_CDN_OPTIONS: Array<Partial<Tesseract.WorkerOptions>> = [
-  // Project Naptha hosts canonical tesseract traineddata files.
-  {
-    workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/dist/worker.min.js",
-    corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1",
-    langPath: "https://tessdata.projectnaptha.com/4.0.0",
-  },
-  // Fast tessdata mirror on jsDelivr GitHub CDN.
-  {
-    workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/dist/worker.min.js",
-    corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1",
-    langPath: "https://cdn.jsdelivr.net/gh/tesseract-ocr/tessdata_fast@4.1.0",
-  },
-  // Unpkg fallback for worker/core with canonical tessdata source.
-  {
-    workerPath: "https://unpkg.com/tesseract.js@5.1.1/dist/worker.min.js",
-    corePath: "https://unpkg.com/tesseract.js-core@5.1.1",
-    langPath: "https://tessdata.projectnaptha.com/4.0.0",
-  },
-];
-
-async function recognizeWithFallback(
-  imageUrl: string,
-  langString: string,
-  onProgress?: (progress: OCRProgress) => void,
-) {
-  let lastError: unknown = null;
-  for (const workerOptions of OCR_CDN_OPTIONS) {
-    try {
-      return await Tesseract.recognize(imageUrl, langString, {
-        ...workerOptions,
-        logger: (m) => {
-          if (m.status === "recognizing text") {
-            onProgress?.({
-              status: `OCR: ${Math.round(m.progress * 100)}%`,
-              progress: 30 + m.progress * 60,
-            });
-          }
-        },
-      });
-    } catch (error) {
-      lastError = error;
-    }
+  if (cachedWorker && cachedLangKey === langKey) {
+    return cachedWorker;
   }
 
-  throw new Error(
-    `OCR resources could not be loaded from fallback sources. Check network/CDN access and try again. ${lastError instanceof Error ? lastError.message : ""}`.trim(),
-  );
+  if (cachedWorker) {
+    await cachedWorker.reinitialize(langKey);
+    cachedLangKey = langKey;
+    return cachedWorker;
+  }
+
+  const worker = await createWorker(langKey, 1, {
+    logger: (message) => {
+      if (!activeProgressCallback) return;
+      const pct = Math.max(
+        18,
+        Math.min(92, Math.round(18 + message.progress * 74)),
+      );
+      activeProgressCallback(pct, mapStatusLabel(message.status));
+    },
+  });
+
+  await worker.setParameters({
+    tessedit_pageseg_mode: PSM.AUTO_OSD,
+    preserve_interword_spaces: "1",
+  });
+
+  cachedWorker = worker;
+  cachedLangKey = langKey;
+  return worker;
 }
 
-export async function processImagesWithOCR(
-  files: File[],
-  languageCodes: LanguageCode[],
-  onProgress?: (imageIndex: number, progress: { status: string; progress: number }) => void
-): Promise<OCRResult[]> {
-  const results: OCRResult[] = [];
-  const langString = buildLangString(languageCodes);
+export async function resetOcrWorker(): Promise<void> {
+  if (cachedWorker) {
+    const workerToClose = cachedWorker;
+    cachedWorker = null;
+    cachedLangKey = "";
+    try {
+      await workerToClose.terminate();
+    } catch {
+      // Ignore worker termination errors
+    }
+  }
+}
 
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const imageUrl = URL.createObjectURL(file);
-    
-    onProgress?.(i, { status: "Loading image...", progress: 0 });
-    
-    // Create image element to get dimensions
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = reject;
-      image.src = imageUrl;
-    });
-    
-    onProgress?.(i, { status: "Running OCR...", progress: 30 });
-    
-    const result = await recognizeWithFallback(imageUrl, langString, (progressInfo) =>
-      onProgress?.(i, progressInfo),
-    );
-    
-    onProgress?.(i, { status: "Processing layout...", progress: 95 });
-    
-    // Extract lines with bounding boxes
-    const lines: LineWithLayout[] = [];
-    const blocks = result.data.blocks ?? [];
-    for (const block of blocks) {
-      for (const paragraph of block.paragraphs ?? []) {
-        for (const line of paragraph.lines ?? []) {
-          const words: WordWithBBox[] = (line.words || []).map((word) => ({
-            text: word.text,
-            bbox: {
-              x0: word.bbox.x0,
-              y0: word.bbox.y0,
-              x1: word.bbox.x1,
-              y1: word.bbox.y1,
-            },
-            confidence: word.confidence,
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException("OCR operation cancelled", "AbortError");
+  }
+}
+
+function mapTesseractBlocks(
+  blocks: Tesseract.Block[] | null,
+  pageWidth: number,
+  pageHeight: number,
+  confidence: number,
+): PageLayout | null {
+  if (!blocks || blocks.length === 0) return null;
+
+  const mappedBlocks: BlockItem[] = [];
+
+  for (const block of blocks) {
+    const mappedParagraphs: ParagraphItem[] = [];
+
+    for (const para of block.paragraphs ?? []) {
+      const mappedLines: LineItem[] = [];
+
+      for (const line of para.lines ?? []) {
+        const mappedWords: WordItem[] = (line.words ?? [])
+          .filter((w) => w.text.trim().length > 0)
+          .map((w) => ({
+            text: w.text,
+            confidence: w.confidence,
+            bbox: { ...w.bbox },
           }));
 
-          lines.push({
-            text: line.text,
-            words,
-            bbox: {
-              x0: line.bbox.x0,
-              y0: line.bbox.y0,
-              x1: line.bbox.x1,
-              y1: line.bbox.y1,
-            },
-            confidence: line.confidence,
-          });
-        }
+        const lineText = line.text?.trim() ?? "";
+        if (!lineText && mappedWords.length === 0) continue;
+
+        const bboxHeight = Math.max(8, line.bbox.y1 - line.bbox.y0);
+        const fontSize =
+          line.rowAttributes?.rowHeight && line.rowAttributes.rowHeight > 4
+            ? line.rowAttributes.rowHeight
+            : bboxHeight;
+
+        mappedLines.push({
+          text: lineText,
+          words: mappedWords,
+          bbox: { ...line.bbox },
+          baselineY: line.baseline?.y0 ?? line.bbox.y1,
+          fontSize,
+        });
+      }
+
+      if (mappedLines.length > 0 || para.text?.trim()) {
+        mappedParagraphs.push({
+          text: para.text?.trim() ?? "",
+          bbox: { ...para.bbox },
+          lines: mappedLines,
+        });
       }
     }
-    
-    results.push({
-      imageIndex: i,
-      lines,
-      rawText: result.data.text,
-      pageDimensions: {
-        width: img.width,
-        height: img.height,
-      },
-    });
-    
-    URL.revokeObjectURL(imageUrl);
-    onProgress?.(i, { status: "Complete", progress: 100 });
+
+    if (mappedParagraphs.length > 0) {
+      mappedBlocks.push({
+        blockType: block.blocktype || "TEXT",
+        bbox: { ...block.bbox },
+        paragraphs: mappedParagraphs,
+      });
+    }
   }
-  
-  return results;
+
+  if (mappedBlocks.length === 0) return null;
+
+  return {
+    width: pageWidth,
+    height: pageHeight,
+    confidence,
+    blocks: mappedBlocks,
+  };
+}
+
+/**
+ * Runs local browser-side OCR using Tesseract.js v7 with adaptive scan
+ * normalization, deskewing, and bounding-box layout reconstruction.
+ */
+export async function extractTextLocally(
+  imageFile: File,
+  options: LocalOcrOptions,
+): Promise<LocalOcrResult> {
+  const startedAt = performance.now();
+  const {
+    langs,
+    enhanceScan = true,
+    autoDeskew = true,
+    signal,
+    onProgress,
+  } = options;
+
+  throwIfAborted(signal);
+
+  const sanitizedLangs = langs
+    .map((l) => l.trim().toLowerCase())
+    .filter((l) => /^[a-z]{3}$/.test(l));
+  const langKey =
+    sanitizedLangs.length > 0 ? sanitizedLangs.join("+") : "eng";
+
+  onProgress?.(6, enhanceScan ? "Enhancing scan contrast & skew..." : "Decoding image...");
+
+  const preprocessed = await preprocessImageForOcr(imageFile, {
+    enhanceScan,
+    autoDeskew,
+  });
+
+  throwIfAborted(signal);
+
+  onProgress?.(16, "Preparing local OCR engine...");
+  activeProgressCallback = onProgress;
+
+  const abortListener = () => {
+    void resetOcrWorker();
+  };
+  signal?.addEventListener("abort", abortListener, { once: true });
+
+  try {
+    const worker = await getOrCreateWorker(langKey);
+    throwIfAborted(signal);
+
+    // Tesseract.js v7 requires `{ blocks: true }` in the output flags to return structured blocks
+    const result = await worker.recognize(
+      preprocessed.blob,
+      { rotateAuto: true },
+      { blocks: true, text: true },
+    );
+
+    throwIfAborted(signal);
+    onProgress?.(94, "Reconstructing document layout...");
+
+    const pageLayout = mapTesseractBlocks(
+      result.data.blocks,
+      preprocessed.width,
+      preprocessed.height,
+      result.data.confidence,
+    );
+
+    const reconstructed = pageLayout
+      ? reconstructDocument([pageLayout])
+      : reconstructPlainTextDocument(result.data.text ?? "");
+
+    const cleanHtml = sanitizeOcrHtml(reconstructed.html);
+    onProgress?.(100, "Completed");
+
+    return {
+      html: cleanHtml,
+      plainText: reconstructed.plainText || (result.data.text ?? "").trim(),
+      confidence: Math.round(result.data.confidence || 0),
+      skewAngleDeg: preprocessed.skewAngleDeg,
+      stats: reconstructed.stats,
+      processingTimeMs: Math.round(performance.now() - startedAt),
+    };
+  } finally {
+    activeProgressCallback = undefined;
+    signal?.removeEventListener("abort", abortListener);
+  }
 }

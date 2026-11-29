@@ -3,12 +3,23 @@
 import { CropSettings } from "@/types/index.types";
 import { loadImageElement } from "@/utils/image/shared/loadImageElement";
 import { pickCanvasMimeFromName } from "@/utils/image/shared/filename";
+import {
+  canvasToBlob,
+  hasAlphaChannel,
+  releaseCanvasSurface,
+} from "@/utils/image/shared/canvasHelpers";
+
+export interface CropPreviewOptions {
+  mimeType?: "auto" | "image/png" | "image/jpeg";
+  quality?: number;
+}
 
 export default async function cropImageFromPreview(
   previewUrl: string,
   originalName: string,
   crop: CropSettings,
-) {
+  options?: CropPreviewOptions,
+): Promise<Blob> {
   const img = await loadImageElement(previewUrl);
   const canvas = document.createElement("canvas");
   const baseSize = 1000;
@@ -40,33 +51,42 @@ export default async function cropImageFromPreview(
 
   canvas.width = Math.round(clampedSw);
   canvas.height = Math.round(clampedSh);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    releaseCanvasSurface(canvas);
+    throw new Error("Canvas unavailable");
+  }
 
-  ctx.drawImage(
-    img,
-    clampedSx,
-    clampedSy,
-    clampedSw,
-    clampedSh,
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-
-  const mimeType = pickCanvasMimeFromName(originalName);
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error("Could not generate cropped image"));
-          return;
-        }
-        resolve(blob);
-      },
-      mimeType,
-      0.92,
+  try {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      img,
+      clampedSx,
+      clampedSy,
+      clampedSw,
+      clampedSh,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
     );
-  });
+
+    const requested = options?.mimeType ?? "auto";
+    let mimeType: "image/png" | "image/jpeg";
+    if (requested === "image/png" || requested === "image/jpeg") {
+      mimeType = requested;
+    } else {
+      const byName = pickCanvasMimeFromName(originalName);
+      mimeType =
+        byName === "image/png" ||
+        hasAlphaChannel(ctx, canvas.width, canvas.height)
+          ? "image/png"
+          : "image/jpeg";
+    }
+
+    return await canvasToBlob(canvas, mimeType, options?.quality ?? 0.92);
+  } finally {
+    releaseCanvasSurface(canvas);
+  }
 }

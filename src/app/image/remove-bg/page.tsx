@@ -1,25 +1,62 @@
-import RemoveBgPage from "@/components/image/remove-bg/RemoveBgPage"
 import type { Metadata } from "next";
+import RemoveBgPage from "@/components/image/remove-bg/RemoveBgPage";
+import {
+  REMOVE_BG_FAQS,
+} from "@/components/image/remove-bg/removeBgContent";
+import { buildToolJsonLd } from "@/utils/image/shared/seoJsonLd";
 
 export const metadata: Metadata = {
-  title: "AI Background Removal",
+  title: "AI Background Remover",
   description:
-    "Remove image backgrounds instantly using AI — free online tool. Upload your photo and get a clean, transparent PNG in seconds.",
+    "Remove image backgrounds cleanly at full resolution with private in-browser AI (WebGPU / WASM) or optional BRIA RMBG Cloud HD. Export crisp transparent PNGs.",
   keywords: [
-    "remove background", "background remover", "AI background removal",
-    "transparent background", "remove bg online free",
+    "background remover",
+    "remove bg free",
+    "transparent png maker",
+    "BRIA RMBG",
+    "local AI background removal",
+    "cutout tool",
   ],
-  alternates: { canonical: "/og-images/og-bg-remover.png" },
+  alternates: { canonical: "/image/remove-bg" },
   openGraph: {
-    url: "/og-images/og-bg-remover.png",
-    title: "AI Background Removal | Quantipixor",
+    url: "/image/remove-bg",
+    title: "AI Background Remover | Quantipixor",
     description:
-      "Remove image backgrounds instantly with AI. Get a transparent PNG in seconds — free online tool.",
+      "Instantly remove backgrounds from portraits and product photos in your browser using RMBG-1.4 WebGPU/WASM AI.",
+    images: [
+      {
+        url: "/og-images/og-bg-remover.png",
+        width: 1200,
+        height: 630,
+        alt: "Quantipixor AI Background Remover",
+      },
+    ],
   },
 };
 
-const page = () => {
-  return <RemoveBgPage />
-}
+const jsonLd = buildToolJsonLd({
+  name: "Quantipixor AI Background Remover",
+  path: "/image/remove-bg",
+  description:
+    "Remove photo backgrounds privately in your browser at full original resolution using WebGPU/WASM AI segmentation and edge decontamination.",
+  featureList: [
+    "Private local briaai/RMBG-1.4 inference in a Web Worker (WebGPU + WASM fallback)",
+    "Optional Cloud BRIA RMBG 2.0 endpoint",
+    "Full-resolution bilinear alpha compositing and halo edge decontamination",
+    "Pre-inference subject cropping preserving existing PNG transparency",
+    "Interactive checkerboard, solid backdrop, and split comparison viewer",
+  ],
+  faqs: REMOVE_BG_FAQS,
+});
 
-export default page
+export default function Page() {
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <RemoveBgPage />
+    </>
+  );
+}

@@ -1,59 +1,55 @@
-// app/api/ocr/ocr-space/route.ts
-import { OcrApiResponse, OcrSuccessResponse } from "@/types/ocr-space.types";
+// app/api/v1/ocr/ocr-space/route.ts
+import { OcrApiResponse, OcrParsedResult, OcrSuccessResponse } from "@/types/ocr-space.types";
+import { ocrSpaceOverlayToResult } from "@/utils/image/ocr/layout-reconstructor";
+import { sanitizeOcrHtml } from "@/utils/image/ocr/sanitizeOcrHtml";
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 
 // ===== CONFIG =====
 const MAX_IMAGE_SIZE_MB = 5;
+const OCR_SPACE_MAX_BYTES = 950 * 1024;
 const OCR_SPACE_API_KEY = process.env.OCR_SPACE_API_KEY;
+const OCR_SPACE_API_URL =
+    process.env.OCR_SPACE_API_URL || "https://api.ocr.space/parse/image";
 
 // ===== TYPES =====
-type ApiErrorResponse = {
-    success: false;
-    code: string;
-    error: string;
-    retryAfterSeconds?: number;
-};
-
 type ApiSuccessResponse = {
     success: true;
     html: string;
     plainText: string;
+    processingTimeMs?: number;
 };
-
-// ===== HELPER: Convert plain text to beautiful HTML =====
-function formatTextToHtml(text: string): string {
-    if (!text) return "<p>No text extracted</p>";
-
-    // Escape HTML special characters
-    const escaped = text
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-
-    // Split into paragraphs by double newlines, preserve single line breaks inside paragraphs
-    const paragraphs = escaped.split(/\n\s*\n/);
-    const formatted = paragraphs
-        .map(para => {
-            if (!para.trim()) return "";
-            // Replace single newlines with <br> inside the paragraph
-            const withBreaks = para.replace(/\n/g, "<br>");
-            return `<p>${withBreaks}</p>`;
-        })
-        .filter(p => p)
-        .join("\n");
-
-    return formatted || `<p>${escaped.replace(/\n/g, "<br>")}</p>`;
-}
 
 // ===== IMAGE COMPRESSION =====
 async function compressImageToJpeg(file: File): Promise<Buffer> {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    return await sharp(buffer)
-        .resize(1200, 1200, { fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 75, progressive: true })
+    const rawBuffer = Buffer.from(await file.arrayBuffer());
+    const attempts: Array<{ maxDim: number; quality: number }> = [
+        { maxDim: 2000, quality: 85 },
+        { maxDim: 1600, quality: 78 },
+        { maxDim: 1200, quality: 72 },
+    ];
+
+    for (const attempt of attempts) {
+        const out = await sharp(rawBuffer)
+            .rotate()
+            .flatten({ background: "#ffffff" })
+            .resize(attempt.maxDim, attempt.maxDim, {
+                fit: "inside",
+                withoutEnlargement: true,
+            })
+            .jpeg({ quality: attempt.quality, progressive: true })
+            .toBuffer();
+
+        if (out.byteLength <= OCR_SPACE_MAX_BYTES) {
+            return out;
+        }
+    }
+
+    return sharp(rawBuffer)
+        .rotate()
+        .flatten({ background: "#ffffff" })
+        .resize(1000, 1000, { fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 65, progressive: true })
         .toBuffer();
 }
 
@@ -61,8 +57,8 @@ async function compressImageToJpeg(file: File): Promise<Buffer> {
 async function callOcrSpace(
     imageBuffer: Buffer,
     filename: string,
-    langParam: string   // e.g. "eng" or "ben+eng"
-): Promise<{ plainText: string; processingTimeMs: number }> {
+    langParam: string // e.g. "eng" or "ben+eng"
+): Promise<{ parsedResult: OcrParsedResult; plainText: string; processingTimeMs: number }> {
     if (!OCR_SPACE_API_KEY) {
         throw new Error("OCR_SPACE_API_KEY not configured");
     }
@@ -70,19 +66,19 @@ async function callOcrSpace(
     const formData = new FormData();
     formData.append("apikey", OCR_SPACE_API_KEY);
     formData.append("language", langParam);
-    formData.append("isOverlayRequired", "false");
+    formData.append("isOverlayRequired", "true");
     formData.append("detectOrientation", "true");
     formData.append("scale", "true");
-    formData.append("OCREngine", "2");   // 2 = Tesseract (good for mixed content)
+    formData.append("OCREngine", "2");
 
     const blob = new Blob([new Uint8Array(imageBuffer)], { type: "image/jpeg" });
     formData.append("file", blob, filename.replace(/\.[^/.]+$/, "") + ".jpg");
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
 
     try {
-        const response = await fetch(process.env.OCR_SPACE_API_URL as string, {
+        const response = await fetch(OCR_SPACE_API_URL, {
             method: "POST",
             body: formData,
             signal: controller.signal,
@@ -107,10 +103,11 @@ async function callOcrSpace(
             throw new Error("No parsed results returned");
         }
 
-        const plainText = successData.ParsedResults[0].ParsedText?.trim() || "";
+        const parsedResult = successData.ParsedResults[0]!;
+        const plainText = parsedResult.ParsedText?.trim() || "";
         const processingTimeMs = parseInt(successData.ProcessingTimeInMilliseconds, 10) || 0;
 
-        return { plainText, processingTimeMs };
+        return { parsedResult, plainText, processingTimeMs };
     } catch (err) {
         clearTimeout(timeoutId);
         throw err;
@@ -176,7 +173,11 @@ export async function POST(req: NextRequest) {
         }
 
         // Call OCR.Space
-        let ocrResult: { plainText: string; processingTimeMs: number };
+        let ocrResult: {
+            parsedResult: OcrParsedResult;
+            plainText: string;
+            processingTimeMs: number;
+        };
         try {
             ocrResult = await callOcrSpace(imageBuffer, file.name, langParam);
         } catch (err) {
@@ -189,7 +190,7 @@ export async function POST(req: NextRequest) {
                     { status: 429 }
                 );
             }
-            if (errorMsg.includes("timeout")) {
+            if (errorMsg.includes("timeout") || errorMsg.includes("abort")) {
                 return NextResponse.json(
                     { success: false, code: "TIMEOUT", error: "OCR service timed out. Try a smaller/clearer image." },
                     { status: 504 }
@@ -201,13 +202,15 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        // Build beautiful HTML
-        const html = formatTextToHtml(ocrResult.plainText);
+        const reconstructed = ocrSpaceOverlayToResult(ocrResult.parsedResult);
+        const cleanHtml = sanitizeOcrHtml(reconstructed.html);
+        const finalPlainText = ocrResult.plainText || reconstructed.plainText;
 
         return NextResponse.json({
             success: true,
-            html,
-            plainText: ocrResult.plainText,
+            html: cleanHtml,
+            plainText: finalPlainText,
+            processingTimeMs: ocrResult.processingTimeMs,
         } as ApiSuccessResponse);
     } catch (err) {
         console.error("Server error:", err);

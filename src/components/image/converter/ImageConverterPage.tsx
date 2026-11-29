@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 
 import { getEffectiveImageMime } from "@/const/image-extensions.const";
-import { formatBytes } from "@/utils/image/compressors/formatBytes";
+import { formatBytes } from "@/utils/image/shared/formatBytes";
 import { probeCanvasMime } from "@/utils/image/converters/probeCanvasMime";
 import { imageDataToBmpBlob } from "@/utils/image/converters/imageDataToBmpBlob";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import type { CropSettings } from "@/types/index.types";
 import cropImageFromPreview from "@/components/global/image-cropper/cropImageFromPreview";
 import CropImage from "@/components/global/image-cropper/CropImage";
-import { withExtension } from "@/components/image/batch-compressor/loadImage";
+import { withExtension } from "@/utils/image/shared/filename";
 import {
   Dialog,
   DialogContent,

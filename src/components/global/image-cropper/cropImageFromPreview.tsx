@@ -1,14 +1,15 @@
 "use client";
 
 import { CropSettings } from "@/types/index.types";
-import loadImage, { pickCanvasMimeFromName } from "../../image/batch-compressor/loadImage";
+import { loadImageElement } from "@/utils/image/shared/loadImageElement";
+import { pickCanvasMimeFromName } from "@/utils/image/shared/filename";
 
 export default async function cropImageFromPreview(
   previewUrl: string,
   originalName: string,
   crop: CropSettings,
 ) {
-  const img = await loadImage(previewUrl);
+  const img = await loadImageElement(previewUrl);
   const canvas = document.createElement("canvas");
   const baseSize = 1000;
   const containerSize = baseSize;

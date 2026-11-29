@@ -3,11 +3,11 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { CropSettings } from "@/types/index.types";
 import { FILE_INPUT_ACCEPT } from "@/const/image-extensions.const";
-import { formatBytes } from "@/utils/image/compressors/formatBytes";
-import { validateImage } from "@/utils/image/compressors/validation";
+import { formatBytes } from "@/utils/image/shared/formatBytes";
+import { validateImage } from "@/utils/image/shared/validation";
 import cropImageFromPreview from "../../global/image-cropper/cropImageFromPreview";
 import CropImage from "@/components/global/image-cropper/CropImage";
-import { withExtension } from "../batch-compressor/loadImage";
+import { withExtension } from "@/utils/image/shared/filename";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -52,21 +52,6 @@ const ALLOWED_MIME_TYPES = [
   "image/avif",
 ];
 const MAX_FILE_SIZE_MB = 5;
-const COMPRESSION_QUALITY = 0.85;
-
-// Helper to get file extension from mime type
-function getExtensionFromMime(mimeType: string): string {
-  switch (mimeType) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/png":
-      return ".png";
-    case "image/webp":
-      return ".webp";
-    default:
-      return "";
-  }
-}
 
 export default function RemoveBgPage() {
   const [originalFile, setOriginalFile] = useState<File | null>(null);
@@ -114,9 +99,6 @@ export default function RemoveBgPage() {
       const validation = validateImage(file, {
         allowedFormats: ALLOWED_MIME_TYPES,
         maxFileSizeMB: MAX_FILE_SIZE_MB,
-        baseName: "image",
-        batchSize: 1,
-        quality: COMPRESSION_QUALITY,
       });
       if (!validation.valid) {
         const msg = validation.error || "Invalid file";

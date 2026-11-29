@@ -1,41 +1,51 @@
 // hooks/useImageCompressor.ts
-import { useImageCompressorStore } from '@/store/imageCompressorStore';
-import { useShallow } from 'zustand/react/shallow';
+import { useImageCompressorStore } from "@/store/imageCompressorStore";
 
-// Selector hooks for optimized re-renders
-export const useImages = () => useImageCompressorStore((state) => state.images);
-export const useConfig = () => useImageCompressorStore((state) => state.config);
+export const useImages = () =>
+  useImageCompressorStore((state) => state.images);
+export const useConfig = () =>
+  useImageCompressorStore((state) => state.config);
 export const useIsCompressing = () =>
-    useImageCompressorStore((state) => state.isCompressing);
+  useImageCompressorStore((state) => state.isCompressing);
 export const useUploadStats = () =>
-    useImageCompressorStore((state) => state.uploadStats);
+  useImageCompressorStore((state) => state.uploadStats);
 export const useIsDownloading = () =>
-    useImageCompressorStore((state) => state.isDownloading);
-
+  useImageCompressorStore((state) => state.isDownloading);
 export const useCompressionProgress = () =>
-    useImageCompressorStore((state) => state.compressionProgress);
+  useImageCompressorStore((state) => state.compressionProgress);
 
-// Derived selectors
 export const useCompletedImagesCount = () =>
-    useImageCompressorStore(
-        useShallow((state) => state.images.filter((img) => img.status === 'completed').length)
-    );
+  useImageCompressorStore((state) => {
+    let count = 0;
+    for (const img of state.images) {
+      if (img.status === "completed") count++;
+    }
+    return count;
+  });
 
 export const usePendingImagesCount = () =>
-    useImageCompressorStore(
-        useShallow((state) => state.images.filter((img) => img.status === 'pending').length)
-    );
+  useImageCompressorStore((state) => {
+    let count = 0;
+    for (const img of state.images) {
+      if (img.status === "pending") count++;
+    }
+    return count;
+  });
 
 export const useErrorImagesCount = () =>
-    useImageCompressorStore(
-        useShallow((state) => state.images.filter((img) => img.status === 'error').length)
-    );
+  useImageCompressorStore((state) => {
+    let count = 0;
+    for (const img of state.images) {
+      if (img.status === "error") count++;
+    }
+    return count;
+  });
 
 export const useTotalCompressedSize = () =>
-    useImageCompressorStore(
-        useShallow((state) =>
-            state.images
-                .filter((img) => img.compressedBlob)
-                .reduce((total, img) => total + (img.compressedBlob?.size || 0), 0)
-        )
-    );
+  useImageCompressorStore((state) => {
+    let total = 0;
+    for (const img of state.images) {
+      if (img.compressedBlob) total += img.compressedBlob.size;
+    }
+    return total;
+  });

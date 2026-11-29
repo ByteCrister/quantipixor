@@ -12,8 +12,8 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { validateImage } from "@/utils/image/compressors/validation";
-import { formatBytes } from "@/utils/image/compressors/formatBytes";
+import { validateImage } from "@/utils/image/shared/validation";
+import { formatBytes } from "@/utils/image/shared/formatBytes";
 import type { CompressionConfig } from "@/types/index.types";
 import type { CropSettings } from "@/types/index.types";
 import cropImageFromPreview from "@/components/global/image-cropper/cropImageFromPreview";

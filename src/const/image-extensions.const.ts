@@ -116,7 +116,8 @@ export function getEffectiveImageMime(file: File): string | null {
   if (raw) {
     const base = raw.split(";")[0]?.trim() ?? raw;
     if (MIME_TO_EXTENSION[base] || SUPPORTED_MIME_TYPES.includes(base)) {
-      return EXTENSION_TO_MIME[MIME_TO_EXTENSION[base]!] ?? base;
+      const mappedExt = MIME_TO_EXTENSION[base];
+      return (mappedExt ? EXTENSION_TO_MIME[mappedExt] : undefined) ?? base;
     }
     if (SUPPORTED_MIME_TYPES.includes(raw)) return raw;
   }

@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { formatBytes } from "@/utils/image/shared/formatBytes";
+import { loadImageElement } from "@/utils/image/shared/loadImageElement";
+import { computeFileHash } from "@/utils/image/shared/fileHash";
+import { canvasToBlob, hasAlphaChannel } from "@/utils/image/shared/canvasHelpers";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -242,78 +246,9 @@ function QuantipixorIcon({ size = 24, className = "" }: { size?: number; classNa
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function formatBytes(bytes: number): string {
-    if (!Number.isFinite(bytes) || bytes < 0) return "—";
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB"] as const;
-    const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
-    const n = bytes / Math.pow(k, i);
-    return `${n >= 10 || i === 0 ? n.toFixed(0) : n.toFixed(1)} ${sizes[i]}`;
-}
-
 function gcd(a: number, b: number): number { return b === 0 ? a : gcd(b, a % b); }
 function computeRatio(w: number, h: number): RatioRef { const d = gcd(w, h); return { rw: w / d, rh: h / d }; }
 function validateDimension(v: string): boolean { const n = parseInt(v, 10); return !isNaN(n) && n >= 1 && n <= 8000; }
-
-function loadImageElement(url: string): Promise<HTMLImageElement> {
-    return new Promise((resolve, reject) => {
-        const img = new window.Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error("Failed to load image"));
-        img.src = url;
-    });
-}
-
-/**
- * Compute a fast SHA-256 hex digest from a File for duplicate detection.
- * We sample the first 256 KB + last 64 KB + file metadata instead of
- * reading the whole file, for speed with large files.
- */
-async function fastFileHash(file: File): Promise<string> {
-    const HEAD = 256 * 1024;
-    const TAIL = 64 * 1024;
-    const parts: ArrayBuffer[] = [];
-    parts.push(await file.slice(0, Math.min(HEAD, file.size)).arrayBuffer());
-    if (file.size > HEAD + TAIL) {
-        parts.push(await file.slice(file.size - TAIL).arrayBuffer());
-    }
-    // Encode metadata as bytes so same-content files with different names are still equal
-    const meta = new TextEncoder().encode(`${file.size}::${file.type}`);
-    const combined = new Uint8Array(parts.reduce((acc, b) => acc + b.byteLength, 0) + meta.length);
-    let offset = 0;
-    for (const p of parts) { combined.set(new Uint8Array(p), offset); offset += p.byteLength; }
-    combined.set(meta, offset);
-    const digest = await crypto.subtle.digest("SHA-256", combined);
-    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function hasAlpha(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
-    // Sample top-left, centre, and bottom-right to catch transparency anywhere in the image
-    const regions: [number, number][] = [
-        [0, 0],
-        [Math.max(0, Math.floor(w / 2) - 64), Math.max(0, Math.floor(h / 2) - 64)],
-        [Math.max(0, w - 128), Math.max(0, h - 128)],
-    ];
-    for (const [x, y] of regions) {
-        const sw = Math.min(128, w - x);
-        const sh = Math.min(128, h - y);
-        if (sw <= 0 || sh <= 0) continue;
-        try {
-            const { data } = ctx.getImageData(x, y, sw, sh);
-            for (let i = 3; i < data.length; i += 4) {
-                if (data[i]! < 255) return true;
-            }
-        } catch { return false; }
-    }
-    return false;
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality?: number): Promise<Blob> {
-    return new Promise((resolve, reject) => {
-        canvas.toBlob((b) => b ? resolve(b) : reject(new Error(`toBlob null for ${mime}`)), mime, quality);
-    });
-}
 
 /**
  * In pad mode: skip if dimensions already match exactly (no resize needed).
@@ -538,8 +473,7 @@ async function resizeAndCompress(
         }
 
         // ── Compress ───────────────────────────────────────────────────────────
-        // hasAlpha now samples 3 regions — catches edge/corner transparency correctly
-        const transparent = hasAlpha(ctx, targetW, targetH);
+        const transparent = hasAlphaChannel(ctx, targetW, targetH);
         if (transparent) {
             const [webp, png] = await Promise.all([
                 canvasToBlob(canvas, "image/webp", COMPRESS_QUALITY),
@@ -1051,7 +985,7 @@ export default function ImageResizerPage() {
         const newItems = await Promise.all(
             toAdd.map(async (file): Promise<ImageItem | null> => {
                 try {
-                    const hash = await fastFileHash(file);
+                    const hash = await computeFileHash(file);
                     const isDuplicate = seenHashesRef.current.has(hash);
 
                     const url = URL.createObjectURL(file);

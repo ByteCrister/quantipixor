@@ -1,52 +1,41 @@
-import JSZip from 'jszip';
-import { ImageItem, CompressionConfig } from '@/types/index.types';
-import { mimeToOutputExtension } from '@/const/image-extensions.const';
+import { ImageItem, CompressionConfig } from "@/types/index.types";
+import { mimeToOutputExtension } from "@/const/image-extensions.const";
 
 /**
  * Generates a ZIP archive containing all successfully compressed images.
  *
- * The archive is structured into sequential **batches** (folders) based on
- * `config.batchSize`. Each batch contains up to `batchSize` images, named
- * with the pattern:
- * ```
- * batch-{batchIndex}/{baseName}-{sequence}.{ext}
- * ```
- * Only images with `status === 'completed'` and a valid `compressedBlob` are included.
- *
- * @param images - Array of image processing items (some may have failed).
- * @param config - Compression configuration (batch size, base file name).
- * @returns A Promise resolving to a Blob of the generated ZIP file.
+ * - Dynamically imports `jszip` only when downloading a ZIP archive so initial page
+ *   bundles do not pay for ZIP code until requested.
+ * - Uses `compression: "STORE"` because image payloads (JPEG, PNG, WebP, AVIF) are
+ *   already compressed; skipping redundant DEFLATE makes archiving near-instant.
  */
 export async function generateImagesZip(
-    images: ImageItem[],
-    config: CompressionConfig
+  images: ImageItem[],
+  config: CompressionConfig,
 ): Promise<Blob> {
-    const zip = new JSZip();
-    const batchSize = Math.max(1, config.batchSize);
-    const baseName = config.baseName.trim() || 'image';
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  const batchSize = Math.max(1, config.batchSize);
+  const baseName = config.baseName.trim() || "image";
 
-    for (let i = 0; i < images.length; i++) {
-        const image = images[i];
+  let exportedIndex = 0;
+  for (const image of images) {
+    if (!image.compressedBlob || image.status !== "completed") continue;
 
-        // Skip images that were not processed successfully or lack a compressed result.
-        if (!image.compressedBlob || image.status !== 'completed') continue;
+    const batchIndex = Math.floor(exportedIndex / batchSize) + 1;
+    const sequenceWithinBatch = (exportedIndex % batchSize) + 1;
+    exportedIndex++;
 
-        // Determine which batch this image belongs to (1‑based).
-        const batchIndex = Math.floor(i / batchSize) + 1;
-        // Sequential number within the batch (1‑based).
-        const sequenceWithinBatch = (i % batchSize) + 1;
+    const mimeType = image.compressedBlob.type || image.mimeType;
+    const extension = mimeToOutputExtension(mimeType);
+    const fileName = `${baseName}-${sequenceWithinBatch}.${extension}`;
+    const folderPath = `batch-${batchIndex}`;
 
-        // Derive the file extension from the compressed blob's MIME type.
-        const mimeType = image.compressedBlob.type;
-        const extension = mimeToOutputExtension(mimeType);
+    zip.file(`${folderPath}/${fileName}`, image.compressedBlob);
+  }
 
-        const fileName = `${baseName}-${sequenceWithinBatch}.${extension}`;
-        const folderPath = `batch-${batchIndex}`;
-
-        // Add the compressed blob to the ZIP under the appropriate folder.
-        zip.file(`${folderPath}/${fileName}`, image.compressedBlob);
-    }
-
-    // Generate the ZIP as a Blob (ideal for download prompts).
-    return await zip.generateAsync({ type: 'blob' });
+  return zip.generateAsync({
+    type: "blob",
+    compression: "STORE",
+  });
 }

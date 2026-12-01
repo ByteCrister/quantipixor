@@ -8,6 +8,8 @@ export interface ToolJsonLdConfig {
   path: string;
   description: string;
   applicationCategory?: string;
+  image?: string;
+  parentBreadcrumb?: { name: string; path: string } | null;
   featureList: readonly string[];
   faqs: readonly ToolFaqItem[];
 }
@@ -22,11 +24,40 @@ export function getSiteOrigin(): string {
 
 /**
  * Builds valid Schema.org JSON-LD (`SoftwareApplication`, `BreadcrumbList`,
- * `FAQPage`) for an image-processing tool route.
+ * `FAQPage`) for tool routes.
  */
 export function buildToolJsonLd(config: ToolJsonLdConfig) {
   const siteOrigin = getSiteOrigin();
   const pageUrl = `${siteOrigin}${config.path}`;
+  const parent =
+    config.parentBreadcrumb === undefined
+      ? { name: "Image Tools", path: "/image" }
+      : config.parentBreadcrumb;
+
+  const breadcrumbItems = [
+    {
+      "@type": "ListItem",
+      position: 1,
+      name: "Home",
+      item: siteOrigin,
+    },
+    ...(parent
+      ? [
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: parent.name,
+            item: `${siteOrigin}${parent.path}`,
+          },
+        ]
+      : []),
+    {
+      "@type": "ListItem",
+      position: parent ? 3 : 2,
+      name: config.name.replace(/^Quantipixor\s+/i, ""),
+      item: pageUrl,
+    },
+  ];
 
   return {
     "@context": "https://schema.org",
@@ -40,30 +71,12 @@ export function buildToolJsonLd(config: ToolJsonLdConfig) {
         operatingSystem: "Any (browser-based)",
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
         description: config.description,
+        ...(config.image ? { screenshot: `${siteOrigin}${config.image}` } : {}),
         featureList: [...config.featureList],
       },
       {
         "@type": "BreadcrumbList",
-        itemListElement: [
-          {
-            "@type": "ListItem",
-            position: 1,
-            name: "Home",
-            item: siteOrigin,
-          },
-          {
-            "@type": "ListItem",
-            position: 2,
-            name: "Image Tools",
-            item: `${siteOrigin}/image`,
-          },
-          {
-            "@type": "ListItem",
-            position: 3,
-            name: config.name.replace(/^Quantipixor\s+/i, ""),
-            item: pageUrl,
-          },
-        ],
+        itemListElement: breadcrumbItems,
       },
       {
         "@type": "FAQPage",

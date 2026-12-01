@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useCallback, useState } from "react";
+import { useRef, useEffect, useCallback, useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import {
     Code2,
@@ -52,12 +52,28 @@ export function DiagramEditor({
 }: DiagramEditorProps) {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const lineNumRef = useRef<HTMLDivElement>(null);
+    const copyTimerRef = useRef<number | null>(null);
     const [showShortcuts, setShowShortcuts] = useState(false);
     const [goToLine, setGoToLine] = useState("");
     const [showGoTo, setShowGoTo] = useState(false);
     const [copied, setCopied] = useState(false);
 
-    const lines = value.split("\n");
+    const lineCount = useMemo(() => {
+        let count = 1;
+        for (let i = 0; i < value.length; i++) {
+            if (value.charCodeAt(i) === 10) count++;
+        }
+        return count;
+    }, [value]);
+
+    const lineNumbersText = useMemo(() => {
+        const nums = new Array<string>(lineCount);
+        for (let i = 0; i < lineCount; i++) {
+            nums[i] = String(i + 1);
+        }
+        return nums.join("\n");
+    }, [lineCount]);
+
     const engineMeta = ENGINE_META[engine];
     const commentPrefix = engine === "mermaid" ? "%% " : "' ";
 
@@ -69,16 +85,25 @@ export function DiagramEditor({
     useEffect(() => {
         const ta = textareaRef.current;
         if (!ta) return;
-        ta.addEventListener("scroll", syncScroll);
+        ta.addEventListener("scroll", syncScroll, { passive: true });
         return () => ta.removeEventListener("scroll", syncScroll);
     }, [syncScroll]);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current !== null) {
+                window.clearTimeout(copyTimerRef.current);
+            }
+        };
+    }, []);
 
     const copyCode = async () => {
         try {
             await navigator.clipboard.writeText(value);
             setCopied(true);
             toast({ variant: "success", message: "Diagram code copied." });
-            setTimeout(() => setCopied(false), 2000);
+            if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
         } catch {
             toast({ variant: "error", message: "Could not copy to clipboard." });
         }
@@ -90,6 +115,7 @@ export function DiagramEditor({
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         const ta = e.currentTarget;
         const start = ta.selectionStart;
         const end = ta.selectionEnd;
@@ -155,8 +181,7 @@ export function DiagramEditor({
             const lineStart = value.lastIndexOf("\n", start - 1) + 1;
             const lineEnd = value.indexOf("\n", start);
             if (lineEnd === -1) {
-                const newVal = value.substring(0, Math.max(0, lineStart - 1));
-                onChange(newVal);
+                onChange(value.substring(0, Math.max(0, lineStart - 1)));
             } else {
                 onChange(value.substring(0, lineStart) + value.substring(lineEnd + 1));
             }
@@ -235,6 +260,7 @@ export function DiagramEditor({
     return (
         <TooltipProvider delayDuration={300}>
             <div
+                data-lenis-prevent
                 className={cn(
                     "flex h-full min-w-0 flex-col overflow-hidden border-r border-black/6 dark:border-white/8",
                     className
@@ -357,13 +383,17 @@ export function DiagramEditor({
 
                 {showGoTo && (
                     <div className="flex shrink-0 items-center gap-2 border-b border-white/6 bg-[#0c1222] px-3 py-2">
-                        <span className="text-xs text-slate-500">Go to line:</span>
+                        <label htmlFor="diagram-goto-line" className="text-xs text-slate-500">
+                            Go to line:
+                        </label>
                         <input
+                            id="diagram-goto-line"
                             autoFocus
                             type="number"
                             value={goToLine}
                             onChange={(e) => setGoToLine(e.target.value)}
                             onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                 if (e.key === "Enter") jumpToLine();
                                 if (e.key === "Escape") {
                                     setShowGoTo(false);
@@ -372,8 +402,8 @@ export function DiagramEditor({
                             }}
                             className="w-16 rounded border border-[#1856FF]/30 bg-white/7 px-2 py-0.5 font-mono text-xs text-slate-200 outline-none"
                             min={1}
-                            max={lines.length}
-                            placeholder={`1–${lines.length}`}
+                            max={lineCount}
+                            placeholder={`1–${lineCount}`}
                         />
                         <button
                             type="button"
@@ -388,13 +418,11 @@ export function DiagramEditor({
                 <div className="relative flex flex-1 overflow-hidden bg-[#0f172a] font-mono text-sm">
                     <div
                         ref={lineNumRef}
-                        className="select-none overflow-hidden shrink-0 border-r border-white/6 bg-black/20 py-4 pl-3 pr-3 text-right text-[0.7rem] leading-5 text-slate-600"
+                        className="shrink-0 select-none overflow-hidden whitespace-pre border-r border-white/6 bg-black/20 py-4 pl-3 pr-3 text-right text-[0.7rem] leading-5 text-slate-600"
                         style={{ minWidth: "3rem" }}
                         aria-hidden
                     >
-                        {lines.map((_, i) => (
-                            <div key={i}>{i + 1}</div>
-                        ))}
+                        {lineNumbersText}
                     </div>
                     <textarea
                         ref={textareaRef}
@@ -415,7 +443,7 @@ export function DiagramEditor({
 
                 <div className="flex shrink-0 items-center justify-between border-t border-white/6 bg-[#0f172a] px-3 py-1.5">
                     <span className="font-mono text-[10px] text-slate-600">
-                        {lines.length} lines · {value.length} chars
+                        {lineCount} lines · {value.length} chars
                     </span>
                     <button
                         type="button"

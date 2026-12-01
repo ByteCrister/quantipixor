@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
-import mermaid from "mermaid";
+import { useEffect, useRef, useState, useCallback, useSyncExternalStore, useMemo } from "react";
 import { deflateRaw } from "pako";
-import { DIAGRAM_TYPE_META, ENGINE_META, type DiagramType, type DiagramEngine } from "@/types/diagram.types";
+import {
+    DIAGRAM_TYPE_META,
+    ENGINE_META,
+    type DiagramType,
+    type DiagramEngine,
+} from "@/types/diagram.types";
+import { sanitizeSvgMarkup } from "@/lib/diagrams/svgSanitize";
 import { cn } from "@/lib/utils";
 import {
     ZoomIn,
@@ -11,7 +16,7 @@ import {
     Maximize2,
     RefreshCw,
     AlertTriangle,
-    Map,
+    Map as MapIcon,
     MousePointer2,
     Loader2,
     CheckCircle2,
@@ -62,7 +67,7 @@ function getMermaidConfig(dark: boolean) {
         startOnLoad: false,
         theme: "base" as const,
         themeVariables: dark ? MERMAID_DARK : MERMAID_LIGHT,
-        flowchart: { curve: "basis" as const, padding: 20 },
+        flowchart: { curve: "basis" as const, padding: 20, htmlLabels: false },
         sequence: { showSequenceNumbers: false, mirrorActors: true },
         er: { layoutDirection: "TB" as const, diagramPadding: 20, entityPadding: 15 },
     };
@@ -110,6 +115,17 @@ function encode64(data: string): string {
     return result;
 }
 
+function subscribeDarkMode(cb: () => void): () => void {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", cb);
+    return () => mq.removeEventListener("change", cb);
+}
+
+function getDarkModeSnapshot(): boolean {
+    if (typeof window === "undefined") return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
 const ZOOM_MIN = 0.1;
 const ZOOM_MAX = 4;
 const ZOOM_STEP = 0.1;
@@ -136,21 +152,28 @@ export function DiagramRenderer({
 }: DiagramRendererProps) {
     const canvasRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
+    const isDark = useSyncExternalStore(subscribeDarkMode, getDarkModeSnapshot, () => false);
+
     const [error, setError] = useState<string | null>(null);
     const [status, setStatus] = useState<RenderStatus>("idle");
-    const [zoom, setZoom] = useState(1);
-    const [pan, setPan] = useState({ x: 0, y: 0 });
+    const [viewport, setViewport] = useState({ zoom: 1, x: 0, y: 0 });
     const [svgContent, setSvgContent] = useState("");
     const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
     const [isPanning, setIsPanning] = useState(false);
-    const [isDragging, setIsDragging] = useState(false);
     const [showMinimap, setShowMinimap] = useState(true);
     const [showShortcuts, setShowShortcuts] = useState(false);
-    const [isDark, setIsDark] = useState(false);
+
+    const viewportRef = useRef(viewport);
+    useEffect(() => {
+        viewportRef.current = viewport;
+    }, [viewport]);
+
     const panStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
     const mermaidIdRef = useRef(0);
+    const lastMermaidThemeRef = useRef<boolean | null>(null);
     const renderTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
     const renderGeneration = useRef(0);
+    const activeAbortRef = useRef<AbortController | null>(null);
     const lastRenderedKey = useRef("");
     const lastCenteredSvg = useRef("");
     const userPanned = useRef(false);
@@ -158,6 +181,8 @@ export function DiagramRenderer({
     const onRenderStatusChangeRef = useRef(onRenderStatusChange);
     const isDarkRef = useRef(isDark);
     const svgContentRef = useRef(svgContent);
+    const contentSizeRef = useRef(contentSize);
+    const codeRef = useRef(code);
 
     const typeMeta = DIAGRAM_TYPE_META[type];
     const engineMeta = ENGINE_META[engine];
@@ -179,77 +204,97 @@ export function DiagramRenderer({
         svgContentRef.current = svgContent;
     }, [svgContent]);
 
+    useEffect(() => {
+        contentSizeRef.current = contentSize;
+    }, [contentSize]);
+
+    useEffect(() => {
+        codeRef.current = code;
+    }, [code]);
+
     const setRenderState = useCallback((next: RenderStatus, err: string | null = null) => {
         setStatus(next);
         setError(err);
         onRenderStatusChangeRef.current?.(next, err);
     }, []);
 
-    useEffect(() => {
-        const mq = window.matchMedia("(prefers-color-scheme: dark)");
-        setIsDark(mq.matches);
-        const handler = (e: MediaQueryListEvent) => setIsDark(e.matches);
-        mq.addEventListener("change", handler);
-        return () => mq.removeEventListener("change", handler);
-    }, []);
+    const runRender = useCallback(
+        async (src: string, generation: number) => {
+            activeAbortRef.current?.abort();
+            activeAbortRef.current = null;
 
-    const runRender = useCallback(async (src: string, generation: number) => {
-        const trimmed = src.trim();
-        const hasPreview = !!svgContentRef.current;
+            const trimmed = src.trim();
+            const hasPreview = !!svgContentRef.current;
 
-        if (!trimmed) {
-            if (generation !== renderGeneration.current) return;
-            setSvgContent("");
-            setRenderState("idle", null);
-            return;
-        }
-
-        setRenderState("rendering", null);
-
-        try {
-            let svg: string;
-
-            if (isMermaid) {
-                const config = getMermaidConfig(isDarkRef.current);
-                await mermaid.initialize(config);
-                const id = `mermaid-diagram-${++mermaidIdRef.current}`;
-                const result = await mermaid.render(id, trimmed);
-                svg = result.svg;
-            } else {
-                const encoded = encodePlantUML(trimmed);
-                const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 30000);
-                const res = await fetch(`${PLANTUML_SERVER}/${encoded}`, {
-                    signal: controller.signal,
-                });
-                clearTimeout(timeout);
-                if (!res.ok) throw new Error(`PlantUML server returned ${res.status}`);
-                svg = await res.text();
-                if (!svg.includes("<svg")) {
-                    const errMatch = svg.match(/<text[^>]*>([^<]+)</i);
-                    throw new Error(errMatch?.[1] ?? "Server did not return a valid SVG");
-                }
+            if (!trimmed) {
+                if (generation !== renderGeneration.current) return;
+                setSvgContent("");
+                onSvgReadyRef.current?.("");
+                setRenderState("idle", null);
+                return;
             }
 
-            if (generation !== renderGeneration.current) return;
+            setRenderState("rendering", null);
 
-            setSvgContent(svg);
-            onSvgReadyRef.current?.(svg);
-            setRenderState("success", null);
-            userPanned.current = false;
-            lastCenteredSvg.current = "";
-        } catch (e) {
-            if (generation !== renderGeneration.current) return;
-            const message =
-                e instanceof Error
-                    ? e.name === "AbortError"
-                        ? "PlantUML request timed out"
-                        : e.message
-                    : "Unknown error";
-            if (!hasPreview) setSvgContent("");
-            setRenderState("error", message);
-        }
-    }, [isMermaid, setRenderState]);
+            try {
+                let svg: string;
+
+                if (isMermaid) {
+                    const mermaidMod = await import("mermaid");
+                    const mermaid = mermaidMod.default;
+                    const dark = isDarkRef.current;
+                    if (lastMermaidThemeRef.current !== dark) {
+                        mermaid.initialize(getMermaidConfig(dark));
+                        lastMermaidThemeRef.current = dark;
+                    }
+                    const id = `mermaid-diagram-${++mermaidIdRef.current}`;
+                    const result = await mermaid.render(id, trimmed);
+                    svg = sanitizeSvgMarkup(result.svg);
+                } else {
+                    const encoded = encodePlantUML(trimmed);
+                    const controller = new AbortController();
+                    activeAbortRef.current = controller;
+                    const timeout = window.setTimeout(() => controller.abort(), 30000);
+                    try {
+                        const res = await fetch(`${PLANTUML_SERVER}/${encoded}`, {
+                            signal: controller.signal,
+                        });
+                        if (!res.ok) throw new Error(`PlantUML server returned ${res.status}`);
+                        const rawSvg = await res.text();
+                        if (!rawSvg.includes("<svg")) {
+                            const errMatch = rawSvg.match(/<text[^>]*>([^<]+)</i);
+                            throw new Error(errMatch?.[1] ?? "Server did not return a valid SVG");
+                        }
+                        svg = sanitizeSvgMarkup(rawSvg);
+                    } finally {
+                        window.clearTimeout(timeout);
+                    }
+                }
+
+                if (generation !== renderGeneration.current) return;
+
+                setSvgContent(svg);
+                onSvgReadyRef.current?.(svg);
+                setRenderState("success", null);
+                userPanned.current = false;
+                lastCenteredSvg.current = "";
+            } catch (e) {
+                if (generation !== renderGeneration.current) return;
+                if (e instanceof Error && e.name === "AbortError") {
+                    if (activeAbortRef.current === null) return;
+                }
+                const message =
+                    e instanceof Error
+                        ? e.name === "AbortError"
+                            ? "PlantUML request timed out"
+                            : e.message
+                        : "Unknown error";
+                if (!hasPreview) setSvgContent("");
+                setRenderState("error", message);
+            }
+        },
+        [isMermaid, setRenderState]
+    );
 
     useEffect(() => {
         const renderKey = `${engine}:${isDark}:${code}`;
@@ -260,7 +305,7 @@ export function DiagramRenderer({
             lastRenderedKey.current = renderKey;
             const generation = ++renderGeneration.current;
             void runRender(code, generation);
-        }, 400);
+        }, 350);
 
         return () => {
             if (renderTimeout.current) clearTimeout(renderTimeout.current);
@@ -268,27 +313,39 @@ export function DiagramRenderer({
     }, [code, engine, isDark, runRender]);
 
     useEffect(() => {
+        return () => {
+            activeAbortRef.current?.abort();
+            activeAbortRef.current = null;
+        };
+    }, []);
+
+    useEffect(() => {
         const el = canvasRef.current;
         if (!el) return;
         const onWheel = (e: WheelEvent) => {
             if (!e.ctrlKey && !e.metaKey) return;
             e.preventDefault();
+            e.stopPropagation();
             const rect = el.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
-            setZoom((prevZoom) => {
+            setViewport((prev) => {
                 const delta = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
-                const nextZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, prevZoom + delta));
-                if (nextZoom === prevZoom) return prevZoom;
-                const worldX = (mouseX - pan.x) / prevZoom;
-                const worldY = (mouseY - pan.y) / prevZoom;
-                setPan({ x: mouseX - worldX * nextZoom, y: mouseY - worldY * nextZoom });
-                return nextZoom;
+                const nextZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +(prev.zoom + delta).toFixed(2)));
+                if (nextZoom === prev.zoom) return prev;
+                const worldX = (mouseX - prev.x) / prev.zoom;
+                const worldY = (mouseY - prev.y) / prev.zoom;
+                userPanned.current = true;
+                return {
+                    zoom: nextZoom,
+                    x: mouseX - worldX * nextZoom,
+                    y: mouseY - worldY * nextZoom,
+                };
             });
         };
         el.addEventListener("wheel", onWheel, { passive: false });
         return () => el.removeEventListener("wheel", onWheel);
-    }, [pan]);
+    }, []);
 
     useEffect(() => {
         if (!contentRef.current) return;
@@ -312,85 +369,49 @@ export function DiagramRenderer({
         }
         lastCenteredSvg.current = svgContent;
         const containerRect = canvasRef.current.getBoundingClientRect();
-        setPan({
-            x: (containerRect.width - contentSize.width * zoom) / 2,
-            y: (containerRect.height - contentSize.height * zoom) / 2,
+        const z = viewportRef.current.zoom;
+        setViewport({
+            zoom: z,
+            x: (containerRect.width - contentSize.width * z) / 2,
+            y: (containerRect.height - contentSize.height * z) / 2,
         });
-    }, [contentSize, svgContent, zoom]);
+    }, [contentSize, svgContent]);
 
-    const startPan = useCallback(
-        (clientX: number, clientY: number) => {
-            setIsPanning(true);
-            userPanned.current = true;
-            panStart.current = { x: clientX, y: clientY, panX: pan.x, panY: pan.y };
-        },
-        [pan]
-    );
-
-    const onMouseDown = useCallback(
-        (e: React.MouseEvent) => {
-            if (e.button === 0 || e.button === 1) {
-                e.preventDefault();
-                startPan(e.clientX, e.clientY);
-                setIsDragging(true);
-            }
-        },
-        [startPan]
-    );
-
-    const onMouseMove = useCallback(
-        (e: React.MouseEvent) => {
-            if ((!isDragging && !isPanning) || !panStart.current) return;
-            setPan({
-                x: panStart.current.panX + (e.clientX - panStart.current.x),
-                y: panStart.current.panY + (e.clientY - panStart.current.y),
-            });
-        },
-        [isDragging, isPanning]
-    );
-
-    const onMouseUp = useCallback(() => {
-        setIsPanning(false);
-        setIsDragging(false);
-        panStart.current = null;
-    }, []);
-
-    const handleFit = () => {
+    const handleFit = useCallback(() => {
         userPanned.current = false;
-        if (!canvasRef.current || !contentRef.current || contentSize.width === 0) {
-            setZoom(1);
-            setPan({ x: 0, y: 0 });
+        const size = contentSizeRef.current;
+        if (!canvasRef.current || !contentRef.current || size.width === 0) {
+            setViewport({ zoom: 1, x: 0, y: 0 });
             return;
         }
         const containerRect = canvasRef.current.getBoundingClientRect();
         const padding = 48;
-        const scaleX = (containerRect.width - padding) / contentSize.width;
-        const scaleY = (containerRect.height - padding) / contentSize.height;
-        const fitZoom = Math.min(scaleX, scaleY, ZOOM_MAX);
-        const z = Math.max(ZOOM_MIN, fitZoom);
-        setZoom(z);
-        setPan({
-            x: (containerRect.width - contentSize.width * z) / 2,
-            y: (containerRect.height - contentSize.height * z) / 2,
+        const scaleX = (containerRect.width - padding) / size.width;
+        const scaleY = (containerRect.height - padding) / size.height;
+        const z = Math.max(ZOOM_MIN, Math.min(scaleX, scaleY, ZOOM_MAX));
+        setViewport({
+            zoom: z,
+            x: (containerRect.width - size.width * z) / 2,
+            y: (containerRect.height - size.height * z) / 2,
         });
-    };
+    }, []);
 
-    const handleRefresh = () => {
+    const snapToLevel = useCallback((dir: 1 | -1) => {
+        setViewport((prev) => {
+            const idx = ZOOM_LEVELS.findIndex((l) => l >= prev.zoom);
+            const next =
+                dir === 1
+                    ? ZOOM_LEVELS[Math.min((idx === -1 ? ZOOM_LEVELS.length - 1 : idx) + 1, ZOOM_LEVELS.length - 1)]
+                    : ZOOM_LEVELS[Math.max((idx === -1 ? ZOOM_LEVELS.length : idx) - 1, 0)];
+            if (!next) return prev;
+            return { ...prev, zoom: next };
+        });
+    }, []);
+
+    const resetZoom = useCallback(() => {
         userPanned.current = false;
-        lastRenderedKey.current = "";
-        lastCenteredSvg.current = "";
-        const generation = ++renderGeneration.current;
-        void runRender(code, generation);
-    };
-
-    function snapToLevel(dir: 1 | -1) {
-        const idx = ZOOM_LEVELS.findIndex((l) => l >= zoom);
-        const next =
-            dir === 1
-                ? ZOOM_LEVELS[Math.min(idx + 1, ZOOM_LEVELS.length - 1)]
-                : ZOOM_LEVELS[Math.max((idx === -1 ? ZOOM_LEVELS.length - 1 : idx) - 1, 0)];
-        if (next) setZoom(next);
-    }
+        setViewport({ zoom: 1, x: 0, y: 0 });
+    }, []);
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
@@ -408,14 +429,52 @@ export function DiagramRenderer({
                 handleFit();
             } else if (e.key === "1") {
                 e.preventDefault();
-                setZoom(1);
-                userPanned.current = false;
-                setPan({ x: 0, y: 0 });
+                resetZoom();
             }
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    });
+    }, [handleFit, resetZoom, snapToLevel]);
+
+    const onMouseDown = useCallback((e: React.MouseEvent) => {
+        if (e.button === 0 || e.button === 1) {
+            e.preventDefault();
+            setIsPanning(true);
+            userPanned.current = true;
+            panStart.current = {
+                x: e.clientX,
+                y: e.clientY,
+                panX: viewportRef.current.x,
+                panY: viewportRef.current.y,
+            };
+        }
+    }, []);
+
+    const onMouseMove = useCallback(
+        (e: React.MouseEvent) => {
+            if (!isPanning || !panStart.current) return;
+            const start = panStart.current;
+            setViewport((prev) => ({
+                ...prev,
+                x: start.panX + (e.clientX - start.x),
+                y: start.panY + (e.clientY - start.y),
+            }));
+        },
+        [isPanning]
+    );
+
+    const onMouseUp = useCallback(() => {
+        setIsPanning(false);
+        panStart.current = null;
+    }, []);
+
+    const handleRefresh = () => {
+        userPanned.current = false;
+        lastRenderedKey.current = "";
+        lastCenteredSvg.current = "";
+        const generation = ++renderGeneration.current;
+        void runRender(codeRef.current, generation);
+    };
 
     const statusLabel =
         status === "rendering"
@@ -428,7 +487,7 @@ export function DiagramRenderer({
 
     return (
         <TooltipProvider delayDuration={300}>
-            <div className={cn("flex h-full min-w-0 flex-col select-none", className)}>
+            <div data-lenis-prevent className={cn("flex h-full min-w-0 flex-col select-none", className)}>
                 <div
                     className={cn(
                         "z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2",
@@ -486,15 +545,11 @@ export function DiagramRenderer({
                         <ToolBtn icon={ZoomOut} label="Zoom out (Ctrl+−)" onClick={() => snapToLevel(-1)} />
                         <button
                             type="button"
-                            onClick={() => {
-                                setZoom(1);
-                                userPanned.current = false;
-                                setPan({ x: 0, y: 0 });
-                            }}
+                            onClick={resetZoom}
                             title="Reset zoom (Ctrl+1)"
                             className="min-w-14 rounded-lg border border-black/8 bg-black/[0.02] px-2 py-1 text-center font-mono text-xs text-[#141414]/70 transition-colors hover:border-[#1856FF]/30 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:border-white/10 dark:text-white/65 dark:hover:text-[#7ab0ff]"
                         >
-                            {Math.round(zoom * 100)}%
+                            {Math.round(viewport.zoom * 100)}%
                         </button>
                         <ToolBtn icon={ZoomIn} label="Zoom in (Ctrl++)" onClick={() => snapToLevel(1)} />
                         <div className="mx-0.5 h-4 w-px bg-black/10 dark:bg-white/10" />
@@ -502,7 +557,7 @@ export function DiagramRenderer({
                         <ToolBtn icon={RefreshCw} label="Refresh preview" onClick={handleRefresh} />
                         <div className="mx-0.5 h-4 w-px bg-black/10 dark:bg-white/10" />
                         <ToolBtn
-                            icon={Map}
+                            icon={MapIcon}
                             label="Toggle minimap"
                             onClick={() => setShowMinimap((v) => !v)}
                             active={showMinimap}
@@ -522,7 +577,7 @@ export function DiagramRenderer({
                     className={cn(
                         "relative flex-1 overflow-hidden outline-none",
                         "bg-[#f8fafd] dark:bg-[#0c0b10]",
-                        isDragging || isPanning ? "cursor-grabbing" : "cursor-grab"
+                        isPanning ? "cursor-grabbing" : "cursor-grab"
                     )}
                     onMouseDown={onMouseDown}
                     onMouseMove={onMouseMove}
@@ -534,8 +589,8 @@ export function DiagramRenderer({
                         style={{
                             backgroundImage:
                                 "radial-gradient(circle, rgba(148,163,184,0.35) 1px, transparent 1px)",
-                            backgroundSize: `${24 * zoom}px ${24 * zoom}px`,
-                            backgroundPosition: `${pan.x % (24 * zoom)}px ${pan.y % (24 * zoom)}px`,
+                            backgroundSize: `${24 * viewport.zoom}px ${24 * viewport.zoom}px`,
+                            backgroundPosition: `${viewport.x % (24 * viewport.zoom)}px ${viewport.y % (24 * viewport.zoom)}px`,
                         }}
                     />
 
@@ -573,13 +628,15 @@ export function DiagramRenderer({
                     )}
 
                     {svgContent && (
-                        <div className="absolute inset-0" style={{ pointerEvents: isPanning ? "none" : "auto" }}>
+                        <div
+                            className="absolute inset-0"
+                            style={{ pointerEvents: isPanning ? "none" : "auto" }}
+                        >
                             <div
                                 ref={contentRef}
                                 style={{
-                                    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                                    transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
                                     transformOrigin: "0 0",
-                                    transition: isPanning ? "none" : "transform 0.05s ease-out",
                                 }}
                                 dangerouslySetInnerHTML={{ __html: svgContent }}
                             />
@@ -587,7 +644,7 @@ export function DiagramRenderer({
                     )}
 
                     {showMinimap && svgContent && (
-                        <Minimap svgContent={svgContent} zoom={zoom} pan={pan} />
+                        <CodeMinimap svgContent={svgContent} zoom={viewport.zoom} />
                     )}
 
                     {showShortcuts && <ShortcutsPanel onClose={() => setShowShortcuts(false)} />}
@@ -597,38 +654,36 @@ export function DiagramRenderer({
     );
 }
 
-function Minimap({
-    svgContent,
-    zoom,
-    pan,
-}: {
-    svgContent: string;
-    zoom: number;
-    pan: { x: number; y: number };
-}) {
+function CodeMinimap({ svgContent, zoom }: { svgContent: string; zoom: number }) {
+    const dataUri = useMemo(() => {
+        if (!svgContent) return "";
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgContent)}`;
+    }, [svgContent]);
+
     return (
         <div
             className={cn(
-                "absolute bottom-12 right-3 overflow-hidden rounded-xl border shadow-lg",
+                "pointer-events-none absolute bottom-4 right-3 overflow-hidden rounded-xl border shadow-lg",
                 "border-black/10 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-md",
                 "dark:border-white/10"
             )}
-            style={{ width: 140, height: 90 }}
+            style={{ width: 148, height: 96 }}
         >
             <div className="border-b border-black/6 px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-[#141414]/40 dark:border-white/8 dark:text-white/40">
-                Minimap
+                Preview
             </div>
-            <div className="flex items-center justify-center overflow-hidden p-1" style={{ height: 66 }}>
-                <div
-                    style={{
-                        transform: `scale(0.15) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
-                        transformOrigin: "center center",
-                        pointerEvents: "none",
-                    }}
-                    dangerouslySetInnerHTML={{ __html: svgContent }}
-                />
+            <div className="flex items-center justify-center overflow-hidden p-1.5" style={{ height: 70 }}>
+                {dataUri && (
+                    /* eslint-disable-next-line @next/next/no-img-element -- isolated SVG data URI prevents duplicate DOM SVG IDs */
+                    <img
+                        src={dataUri}
+                        alt=""
+                        className="max-h-full max-w-full object-contain"
+                        draggable={false}
+                    />
+                )}
             </div>
-            <div className="absolute bottom-1 right-2 font-mono text-[9px] text-[#141414]/40 dark:text-white/40">
+            <div className="absolute bottom-1 right-2 font-mono text-[9px] text-[#141414]/45 dark:text-white/45">
                 {Math.round(zoom * 100)}%
             </div>
         </div>
@@ -647,7 +702,7 @@ function ShortcutsPanel({ onClose }: { onClose: () => void }) {
     return (
         <div
             className={cn(
-                "absolute right-3 top-12 z-30 min-w-52 overflow-hidden rounded-xl border shadow-xl",
+                "absolute right-3 top-3 z-30 min-w-52 overflow-hidden rounded-xl border shadow-xl",
                 "border-black/10 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] backdrop-blur-xl",
                 "dark:border-white/10"
             )}
@@ -659,6 +714,7 @@ function ShortcutsPanel({ onClose }: { onClose: () => void }) {
                 <button
                     type="button"
                     onClick={onClose}
+                    aria-label="Close shortcuts"
                     className="rounded px-1.5 text-xs text-[#141414]/40 hover:bg-black/4 dark:text-white/40 dark:hover:bg-white/6"
                 >
                     ✕
@@ -696,6 +752,7 @@ function ToolBtn({
                     type="button"
                     onClick={onClick}
                     aria-label={label}
+                    aria-pressed={active}
                     className={cn(
                         "rounded-lg p-1.5 transition-colors",
                         active

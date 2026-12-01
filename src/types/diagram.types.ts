@@ -1,16 +1,31 @@
 // ─── src/types/diagram.types.ts ──────────────────────────────────────────────
 
-export type DiagramType = "erd" | "usecase" | "activity" | "workflow" | "sequence" | "class";
-export type DiagramEngine = "mermaid" | "plantuml";
-export type ExportFormat = "svg" | "png" | "jpg" | "webp";
+import type { VisualDiagramDocument } from "@/lib/diagrams/visualTypes";
+
+export * from "@/lib/diagrams/visualTypes";
+
+export type DiagramType =
+    | "architecture"
+    | "flowchart"
+    | "erd"
+    | "usecase"
+    | "activity"
+    | "workflow"
+    | "sequence"
+    | "class";
+
+export type DiagramEngine = "visual" | "mermaid" | "plantuml";
+export type ExportFormat = "svg" | "png" | "jpg" | "webp" | "pdf" | "json";
 
 export interface DiagramTemplate {
     id: string;
     type: DiagramType;
+    engine?: DiagramEngine;
     label: string;
     description: string;
     icon: string;
     code: string;
+    visual?: VisualDiagramDocument;
 }
 
 export interface DiagramRecord {
@@ -19,6 +34,7 @@ export interface DiagramRecord {
     type: DiagramType;
     engine: DiagramEngine;
     code: string;
+    visual?: VisualDiagramDocument;
     createdAt: number;
     updatedAt: number;
 }
@@ -27,6 +43,8 @@ export const DIAGRAM_TYPE_META: Record<
     DiagramType,
     { label: string; color: string; engine: DiagramEngine }
 > = {
+    architecture: { label: "Architecture", color: "#1856FF", engine: "visual" },
+    flowchart: { label: "Visual Flow", color: "#0EA5E9", engine: "visual" },
     erd: { label: "ERD", color: "#07CA6B", engine: "mermaid" },
     usecase: { label: "Use Case", color: "#1856FF", engine: "plantuml" },
     activity: { label: "Activity", color: "#E89558", engine: "plantuml" },
@@ -36,15 +54,16 @@ export const DIAGRAM_TYPE_META: Record<
 };
 
 export function engineForType(type: DiagramType): DiagramEngine {
-    return DIAGRAM_TYPE_META[type].engine;
+    return DIAGRAM_TYPE_META[type]?.engine ?? "visual";
 }
 
 export function engineForTemplate(template: DiagramTemplate): DiagramEngine {
-    return engineForType(template.type);
+    return template.engine ?? engineForType(template.type);
 }
 
 /** Blank starter when switching diagram engine */
 export const DEFAULT_CODE_BY_ENGINE: Record<DiagramEngine, string> = {
+    visual: "",
     mermaid: `flowchart LR
     A([Start]) --> B[Process]
     B --> C{Decision}
@@ -67,6 +86,8 @@ stop
 };
 
 export const DEFAULT_CODE_BY_TYPE: Record<DiagramType, string> = {
+    architecture: "",
+    flowchart: "",
     erd: `erDiagram
     ENTITY_A {
         int id PK
@@ -132,11 +153,12 @@ export const ENGINE_META: Record<
     DiagramEngine,
     { label: string; shortLabel: string; color: string }
 > = {
+    visual: { label: "Visual Canvas", shortLabel: "Canvas", color: "#1856FF" },
     mermaid: { label: "Mermaid", shortLabel: "Mermaid", color: "#7C3AED" },
     plantuml: { label: "PlantUML", shortLabel: "PlantUML", color: "#E89558" },
 };
 
-// ─── Templates ────────────────────────────────────────────────────────────────
+// ─── Code Templates ───────────────────────────────────────────────────────────
 
 export const DIAGRAM_TEMPLATES: DiagramTemplate[] = [
     {

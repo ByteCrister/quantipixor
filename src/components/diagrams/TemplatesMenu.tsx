@@ -16,11 +16,15 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DropdownPortal } from "./DropdownPortal";
 import {
+    DIAGRAM_TEMPLATES,
     DIAGRAM_TYPE_META,
-    templatesForEngine,
+    ENGINE_META,
+    engineForTemplate,
     type DiagramEngine,
+    type DiagramTemplate,
     type DiagramType,
 } from "@/types/diagram.types";
+import { VISUAL_TEMPLATES } from "@/lib/diagrams/visualTemplates";
 
 const ICON_MAP: Record<string, React.ElementType> = {
     database: Database,
@@ -33,6 +37,8 @@ const ICON_MAP: Record<string, React.ElementType> = {
 
 const TYPE_FILTERS: { id: DiagramType | "all"; label: string }[] = [
     { id: "all", label: "All" },
+    { id: "architecture", label: "Architecture" },
+    { id: "flowchart", label: "Visual Flow" },
     { id: "erd", label: "ERD" },
     { id: "usecase", label: "Use Case" },
     { id: "activity", label: "Activity" },
@@ -41,28 +47,29 @@ const TYPE_FILTERS: { id: DiagramType | "all"; label: string }[] = [
     { id: "class", label: "Class" },
 ];
 
+export const ALL_TEMPLATES: DiagramTemplate[] = [...VISUAL_TEMPLATES, ...DIAGRAM_TEMPLATES];
+
 interface TemplatesMenuProps {
     engine: DiagramEngine;
-    onSelect: (templateId: string) => void;
+    onSelect: (template: DiagramTemplate) => void;
 }
 
 export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
     const [open, setOpen] = useState(false);
-    const [filter, setFilter] = useState<DiagramType | "all">("all");
-    const [prevEngine, setPrevEngine] = useState(engine);
+    const [filterState, setFilterState] = useState<{
+        engine: DiagramEngine;
+        filter: DiagramType | "all";
+    }>({ engine, filter: "all" });
     const rootRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
 
-    if (engine !== prevEngine) {
-        setPrevEngine(engine);
-        setFilter("all");
-    }
+    const activeFilter = filterState.engine === engine ? filterState.filter : "all";
 
-    const engineTemplates = templatesForEngine(engine);
+    const engineTemplates = ALL_TEMPLATES.filter((t) => engineForTemplate(t) === engine);
     const filtered =
-        filter === "all"
+        activeFilter === "all"
             ? engineTemplates
-            : engineTemplates.filter((t) => t.type === filter);
+            : engineTemplates.filter((t) => t.type === activeFilter);
 
     useEffect(() => {
         if (!open) return;
@@ -74,8 +81,15 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
             }
             setOpen(false);
         };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setOpen(false);
+        };
         document.addEventListener("mousedown", onDoc);
-        return () => document.removeEventListener("mousedown", onDoc);
+        window.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("mousedown", onDoc);
+            window.removeEventListener("keydown", onKey);
+        };
     }, [open]);
 
     return (
@@ -104,7 +118,7 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
                 <div
                     role="menu"
                     className={cn(
-                        "flex max-h-[min(70vh,24rem)] flex-col overflow-hidden rounded-xl border",
+                        "flex max-h-[min(70vh,26rem)] flex-col overflow-hidden rounded-xl border",
                         "border-black/8 bg-[color-mix(in_srgb,var(--surface)_98%,transparent)] shadow-xl backdrop-blur-xl",
                         "dark:border-white/10 dark:shadow-[0_16px_48px_-12px_rgba(0,0,0,0.55)]"
                     )}
@@ -116,7 +130,7 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
                             </div>
                             <div>
                                 <p className="text-xs font-semibold text-[#141414] dark:text-white">
-                                    {engine === "mermaid" ? "Mermaid" : "PlantUML"} templates
+                                    {ENGINE_META[engine].label} templates
                                 </p>
                                 <p className="text-[10px] text-[#141414]/50 dark:text-white/45">
                                     {engineTemplates.length} available
@@ -125,17 +139,16 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
                         </div>
                         <div className="flex flex-wrap gap-1">
                             {TYPE_FILTERS.map(({ id, label }) => {
-                                const isActive = filter === id;
+                                const isActive = activeFilter === id;
                                 const meta = id !== "all" ? DIAGRAM_TYPE_META[id] : null;
                                 const visible =
-                                    id === "all" ||
-                                    engineTemplates.some((t) => t.type === id);
+                                    id === "all" || engineTemplates.some((t) => t.type === id);
                                 if (!visible) return null;
                                 return (
                                     <button
                                         key={id}
                                         type="button"
-                                        onClick={() => setFilter(id)}
+                                        onClick={() => setFilterState({ engine, filter: id })}
                                         className={cn(
                                             "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
                                             isActive
@@ -174,7 +187,7 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
                                         type="button"
                                         role="menuitem"
                                         onClick={() => {
-                                            onSelect(tpl.id);
+                                            onSelect(tpl);
                                             setOpen(false);
                                         }}
                                         className={cn(

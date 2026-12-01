@@ -1,0 +1,476 @@
+"use client";
+
+import React, { useRef } from "react";
+import {
+    MousePointer2,
+    Hand,
+    Spline,
+    Type,
+    ImagePlus,
+    Undo2,
+    Redo2,
+    ZoomIn,
+    ZoomOut,
+    Maximize2,
+    Grid3X3,
+    Magnet,
+    Group,
+    Ungroup,
+    AlignLeft,
+    AlignCenterHorizontal,
+    AlignRight,
+    AlignStartVertical,
+    AlignCenterVertical,
+    AlignEndVertical,
+    ArrowUpToLine,
+    ArrowDownToLine,
+    Lock,
+    Unlock,
+    Copy,
+    Trash2,
+    Map as MapIcon,
+    SlidersHorizontal,
+} from "lucide-react";
+import type { VisualDiagramDocument } from "@/types/diagram.types";
+import { useVisualEditorStore, type CanvasToolMode } from "@/store/visualEditorStore";
+import {
+    alignNodesInDocument,
+    deleteSelectionFromDocument,
+    distributeNodesInDocument,
+    duplicateNodesInDocument,
+    groupNodesInDocument,
+    reorderNodesInDocument,
+    toggleLockOnSelection,
+    ungroupNodesInDocument,
+} from "@/lib/diagrams/operations";
+import { ingestImageFileAsAsset } from "@/lib/diagrams/imageAssets";
+import { createImageNode } from "@/lib/diagrams/documentFactory";
+import { clamp } from "@/lib/diagrams/geometry/math";
+import { toast } from "@/store/toastStore";
+import { cn } from "@/lib/utils";
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@/components/ui/tooltip";
+
+interface VisualToolbarProps {
+    diagramId: string;
+    doc: VisualDiagramDocument;
+    onCommitDocument: (nextDoc: VisualDiagramDocument, pushHistory?: boolean) => void;
+    onViewportChange: (viewport: VisualDiagramDocument["viewport"]) => void;
+    onFitToScreen: () => void;
+}
+
+export function VisualToolbar({
+    diagramId,
+    doc,
+    onCommitDocument,
+    onViewportChange,
+    onFitToScreen,
+}: VisualToolbarProps) {
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const activeTool = useVisualEditorStore((s) => s.activeTool);
+    const selectedNodeIds = useVisualEditorStore((s) => s.selectedNodeIds);
+    const selectedConnectorIds = useVisualEditorStore((s) => s.selectedConnectorIds);
+    const historyBucket = useVisualEditorStore((s) => s.historyByDiagram[diagramId]);
+    const showMinimap = useVisualEditorStore((s) => s.showMinimap);
+    const inspectorOpen = useVisualEditorStore((s) => s.inspectorOpen);
+
+    const setActiveTool = useVisualEditorStore((s) => s.setActiveTool);
+    const setSelection = useVisualEditorStore((s) => s.setSelection);
+    const setSelectedNodes = useVisualEditorStore((s) => s.setSelectedNodes);
+    const clearSelection = useVisualEditorStore((s) => s.clearSelection);
+    const setShowMinimap = useVisualEditorStore((s) => s.setShowMinimap);
+    const setInspectorOpen = useVisualEditorStore((s) => s.setInspectorOpen);
+    const pushHistorySnapshot = useVisualEditorStore((s) => s.pushHistorySnapshot);
+    const undoDocument = useVisualEditorStore((s) => s.undoDocument);
+    const redoDocument = useVisualEditorStore((s) => s.redoDocument);
+
+    const canUndo = (historyBucket?.past.length ?? 0) > 0;
+    const canRedo = (historyBucket?.future.length ?? 0) > 0;
+    const hasNodes = selectedNodeIds.length > 0;
+    const hasAnySel = hasNodes || selectedConnectorIds.length > 0;
+    const isGrouped = selectedNodeIds.some((id) => !!doc.nodes[id]?.groupId);
+    const allLocked =
+        hasAnySel &&
+        selectedNodeIds.every((id) => doc.nodes[id]?.locked) &&
+        selectedConnectorIds.every((id) => doc.connectors[id]?.locked);
+
+    const tools: { id: CanvasToolMode; label: string; shortcut: string; icon: React.ElementType }[] = [
+        { id: "select", label: "Select", shortcut: "V", icon: MousePointer2 },
+        { id: "pan", label: "Pan canvas", shortcut: "H", icon: Hand },
+        { id: "connector", label: "Draw connector", shortcut: "C", icon: Spline },
+        { id: "text", label: "Insert text", shortcut: "T", icon: Type },
+    ];
+
+    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        try {
+            const asset = await ingestImageFileAsAsset(file, doc.assets);
+            const scale = Math.min(1, 320 / asset.naturalWidth);
+            const w = Math.max(60, Math.round(asset.naturalWidth * scale));
+            const h = Math.max(40, Math.round(asset.naturalHeight * scale));
+            const x = Math.round((320 - doc.viewport.x) / doc.viewport.zoom);
+            const y = Math.round((220 - doc.viewport.y) / doc.viewport.zoom);
+            const imgNode = createImageNode({
+                assetId: asset.id,
+                name: asset.name,
+                x,
+                y,
+                width: w,
+                height: h,
+            });
+            pushHistorySnapshot(diagramId, doc);
+            onCommitDocument(
+                {
+                    ...doc,
+                    assets: { ...doc.assets, [asset.id]: asset },
+                    nodes: { ...doc.nodes, [imgNode.id]: imgNode },
+                    nodeOrder: [...doc.nodeOrder, imgNode.id],
+                },
+                false
+            );
+            setSelectedNodes([imgNode.id]);
+            toast({ variant: "success", message: `Added "${file.name}".` });
+        } catch (err) {
+            toast({
+                variant: "error",
+                message: err instanceof Error ? err.message : "Could not load image.",
+            });
+        }
+    };
+
+    const runMutation = (nextDoc: VisualDiagramDocument) => {
+        if (nextDoc === doc) return;
+        pushHistorySnapshot(diagramId, doc);
+        onCommitDocument(nextDoc, false);
+    };
+
+    return (
+        <TooltipProvider delayDuration={250}>
+            <div
+                role="toolbar"
+                aria-label="Diagram canvas tools"
+                className={cn(
+                    "z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5",
+                    "border-black/6 bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] backdrop-blur-md",
+                    "dark:border-white/8"
+                )}
+            >
+                <div className="flex flex-wrap items-center gap-1">
+                    <div role="group" aria-label="Pointer tools" className="flex items-center gap-0.5 rounded-lg border border-black/8 bg-black/[0.02] p-0.5 dark:border-white/10 dark:bg-white/[0.03]">
+                        {tools.map((t) => {
+                            const Icon = t.icon;
+                            const active = activeTool === t.id;
+                            return (
+                                <ToolbarIconBtn
+                                    key={t.id}
+                                    icon={Icon}
+                                    label={`${t.label} (${t.shortcut})`}
+                                    pressed={active}
+                                    onClick={() => setActiveTool(t.id)}
+                                />
+                            );
+                        })}
+                    </div>
+
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageUpload}
+                        className="sr-only"
+                        aria-label="Upload image file"
+                    />
+                    <ToolbarIconBtn
+                        icon={ImagePlus}
+                        label="Insert image"
+                        onClick={() => fileInputRef.current?.click()}
+                    />
+
+                    <span role="separator" aria-orientation="vertical" className="mx-1 h-4 w-px bg-black/10 dark:bg-white/10" />
+
+                    <ToolbarIconBtn
+                        icon={Undo2}
+                        label="Undo (Ctrl+Z)"
+                        disabled={!canUndo}
+                        onClick={() => {
+                            const prev = undoDocument(diagramId, doc);
+                            if (prev) onCommitDocument(prev, false);
+                        }}
+                    />
+                    <ToolbarIconBtn
+                        icon={Redo2}
+                        label="Redo (Ctrl+Y)"
+                        disabled={!canRedo}
+                        onClick={() => {
+                            const next = redoDocument(diagramId, doc);
+                            if (next) onCommitDocument(next, false);
+                        }}
+                    />
+
+                    {hasAnySel && (
+                        <>
+                            <span role="separator" aria-orientation="vertical" className="mx-1 h-4 w-px bg-black/10 dark:bg-white/10" />
+                            {hasNodes && (
+                                <>
+                                    <ToolbarIconBtn
+                                        icon={Copy}
+                                        label="Duplicate (Ctrl+D)"
+                                        onClick={() => {
+                                            pushHistorySnapshot(diagramId, doc);
+                                            const res = duplicateNodesInDocument(doc, selectedNodeIds);
+                                            onCommitDocument(res.doc, false);
+                                            setSelection(res.newNodeIds, res.newConnectorIds);
+                                        }}
+                                    />
+                                    <ToolbarIconBtn
+                                        icon={ArrowUpToLine}
+                                        label="Bring to front"
+                                        onClick={() =>
+                                            runMutation(reorderNodesInDocument(doc, selectedNodeIds, "front"))
+                                        }
+                                    />
+                                    <ToolbarIconBtn
+                                        icon={ArrowDownToLine}
+                                        label="Send to back"
+                                        onClick={() =>
+                                            runMutation(reorderNodesInDocument(doc, selectedNodeIds, "back"))
+                                        }
+                                    />
+                                </>
+                            )}
+                            {selectedNodeIds.length >= 2 && (
+                                <ToolbarIconBtn
+                                    icon={Group}
+                                    label="Group (Ctrl+G)"
+                                    onClick={() => runMutation(groupNodesInDocument(doc, selectedNodeIds))}
+                                />
+                            )}
+                            {isGrouped && (
+                                <ToolbarIconBtn
+                                    icon={Ungroup}
+                                    label="Ungroup (Ctrl+Shift+G)"
+                                    onClick={() => runMutation(ungroupNodesInDocument(doc, selectedNodeIds))}
+                                />
+                            )}
+                            <ToolbarIconBtn
+                                icon={allLocked ? Unlock : Lock}
+                                label={allLocked ? "Unlock" : "Lock (Ctrl+L)"}
+                                pressed={allLocked}
+                                onClick={() =>
+                                    runMutation(
+                                        toggleLockOnSelection(doc, selectedNodeIds, selectedConnectorIds)
+                                    )
+                                }
+                            />
+                            <ToolbarIconBtn
+                                icon={Trash2}
+                                label="Delete (Del)"
+                                onClick={() => {
+                                    runMutation(
+                                        deleteSelectionFromDocument(
+                                            doc,
+                                            selectedNodeIds,
+                                            selectedConnectorIds
+                                        )
+                                    );
+                                    clearSelection();
+                                }}
+                            />
+                        </>
+                    )}
+
+                    {selectedNodeIds.length >= 2 && (
+                        <>
+                            <span role="separator" aria-orientation="vertical" className="mx-1 h-4 w-px bg-black/10 dark:bg-white/10" />
+                            <div role="group" aria-label="Alignment" className="flex items-center gap-0.5">
+                                <ToolbarIconBtn
+                                    icon={AlignLeft}
+                                    label="Align left"
+                                    onClick={() => runMutation(alignNodesInDocument(doc, selectedNodeIds, "left"))}
+                                />
+                                <ToolbarIconBtn
+                                    icon={AlignCenterHorizontal}
+                                    label="Align center"
+                                    onClick={() => runMutation(alignNodesInDocument(doc, selectedNodeIds, "center"))}
+                                />
+                                <ToolbarIconBtn
+                                    icon={AlignRight}
+                                    label="Align right"
+                                    onClick={() => runMutation(alignNodesInDocument(doc, selectedNodeIds, "right"))}
+                                />
+                                <ToolbarIconBtn
+                                    icon={AlignStartVertical}
+                                    label="Align top"
+                                    onClick={() => runMutation(alignNodesInDocument(doc, selectedNodeIds, "top"))}
+                                />
+                                <ToolbarIconBtn
+                                    icon={AlignCenterVertical}
+                                    label="Align middle"
+                                    onClick={() => runMutation(alignNodesInDocument(doc, selectedNodeIds, "middle"))}
+                                />
+                                <ToolbarIconBtn
+                                    icon={AlignEndVertical}
+                                    label="Align bottom"
+                                    onClick={() => runMutation(alignNodesInDocument(doc, selectedNodeIds, "bottom"))}
+                                />
+                            </div>
+                            {selectedNodeIds.length >= 3 && (
+                                <div className="flex items-center gap-0.5">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            runMutation(
+                                                distributeNodesInDocument(doc, selectedNodeIds, "horizontal")
+                                            )
+                                        }
+                                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-[#141414]/65 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:text-white/60 dark:hover:text-[#7ab0ff]"
+                                        title="Distribute horizontally"
+                                    >
+                                        Dist H
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            runMutation(
+                                                distributeNodesInDocument(doc, selectedNodeIds, "vertical")
+                                            )
+                                        }
+                                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-[#141414]/65 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:text-white/60 dark:hover:text-[#7ab0ff]"
+                                        title="Distribute vertically"
+                                    >
+                                        Dist V
+                                    </button>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+
+                <div className="flex items-center gap-1">
+                    <ToolbarIconBtn
+                        icon={Grid3X3}
+                        label="Toggle grid"
+                        pressed={doc.canvas.showGrid}
+                        onClick={() =>
+                            onCommitDocument(
+                                {
+                                    ...doc,
+                                    canvas: { ...doc.canvas, showGrid: !doc.canvas.showGrid },
+                                },
+                                false
+                            )
+                        }
+                    />
+                    <ToolbarIconBtn
+                        icon={Magnet}
+                        label="Snap to grid"
+                        pressed={doc.canvas.snapToGrid}
+                        onClick={() =>
+                            onCommitDocument(
+                                {
+                                    ...doc,
+                                    canvas: { ...doc.canvas, snapToGrid: !doc.canvas.snapToGrid },
+                                },
+                                false
+                            )
+                        }
+                    />
+                    <span role="separator" aria-orientation="vertical" className="mx-0.5 h-4 w-px bg-black/10 dark:bg-white/10" />
+                    <ToolbarIconBtn
+                        icon={ZoomOut}
+                        label="Zoom out (Ctrl+−)"
+                        onClick={() =>
+                            onViewportChange({
+                                ...doc.viewport,
+                                zoom: clamp(+(doc.viewport.zoom - 0.15).toFixed(2), 0.1, 4),
+                            })
+                        }
+                    />
+                    <button
+                        type="button"
+                        onClick={() => onViewportChange({ ...doc.viewport, zoom: 1 })}
+                        title="Reset zoom to 100% (Ctrl+1)"
+                        className="min-w-12 rounded-lg border border-black/8 bg-black/[0.02] px-1.5 py-1 text-center font-mono text-[11px] text-[#141414]/75 hover:border-[#1856FF]/30 hover:text-[#1856FF] dark:border-white/10 dark:text-white/70"
+                    >
+                        {Math.round(doc.viewport.zoom * 100)}%
+                    </button>
+                    <ToolbarIconBtn
+                        icon={ZoomIn}
+                        label="Zoom in (Ctrl++)"
+                        onClick={() =>
+                            onViewportChange({
+                                ...doc.viewport,
+                                zoom: clamp(+(doc.viewport.zoom + 0.15).toFixed(2), 0.1, 4),
+                            })
+                        }
+                    />
+                    <ToolbarIconBtn
+                        icon={Maximize2}
+                        label="Fit diagram to screen (Ctrl+0)"
+                        onClick={onFitToScreen}
+                    />
+                    <ToolbarIconBtn
+                        icon={MapIcon}
+                        label="Toggle minimap"
+                        pressed={showMinimap}
+                        onClick={() => setShowMinimap(!showMinimap)}
+                    />
+                    <ToolbarIconBtn
+                        icon={SlidersHorizontal}
+                        label="Toggle inspector"
+                        pressed={inspectorOpen}
+                        onClick={() => setInspectorOpen(!inspectorOpen)}
+                    />
+                </div>
+            </div>
+        </TooltipProvider>
+    );
+}
+
+function ToolbarIconBtn({
+    icon: Icon,
+    label,
+    onClick,
+    pressed,
+    disabled,
+}: {
+    icon: React.ElementType;
+    label: string;
+    onClick: () => void;
+    pressed?: boolean;
+    disabled?: boolean;
+}) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={pressed}
+                    aria-disabled={disabled}
+                    onClick={() => {
+                        if (!disabled) onClick();
+                    }}
+                    className={cn(
+                        "rounded-lg p-1.5 transition-colors",
+                        disabled && "cursor-not-allowed opacity-35",
+                        pressed
+                            ? "bg-[#1856FF]/12 text-[#1856FF] dark:text-[#7ab0ff]"
+                            : !disabled &&
+                                  "text-[#141414]/60 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:text-white/55 dark:hover:text-[#7ab0ff]"
+                    )}
+                >
+                    <Icon className="size-3.5" aria-hidden />
+                </button>
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}

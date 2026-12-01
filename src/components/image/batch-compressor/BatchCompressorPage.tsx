@@ -12,6 +12,13 @@ import {
 } from "lucide-react";
 
 import {
+  AnimateOnMount,
+  FadeInUp,
+  HoverLift,
+  StaggerContainer,
+  StaggerItem,
+} from "@/components/global/MotionUiWrappers";
+import {
   MAX_IMAGES_PER_UPLOAD,
   MAX_TOTAL_IMAGES,
 } from "@/const/imageCompressorLimits.const";
@@ -151,7 +158,13 @@ export default function BatchCompressorPage() {
 
       <div className="relative mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-12">
         {/* ── Server-rendered Header ───────────────────────────────────────── */}
-        <header className="relative mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <AnimateOnMount
+          as="header"
+          index={0}
+          duration={0.45}
+          yOffset={10}
+          className="relative mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+        >
           <div>
             <Badge
               variant="secondary"
@@ -182,16 +195,21 @@ export default function BatchCompressorPage() {
               {MAX_IMAGES_PER_UPLOAD}/add
             </Badge>
           </div>
-        </header>
+        </AnimateOnMount>
 
         {/* ── Interactive Client Workspace ─────────────────────────────────── */}
         <BatchCompressorWorkspace />
 
         {/* ── Server-Rendered SEO & Technical Overview ─────────────────────── */}
-        <div className="mt-16 space-y-14 border-t border-black/8 pt-12 dark:border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_560px]">
+        <div className="mt-16 space-y-14 border-t border-black/8 pt-12 dark:border-white/10">
           {/* Workflow */}
           <section aria-labelledby="compressor-workflow-heading">
-            <div className="mb-6 max-w-2xl">
+            <FadeInUp
+              yOffset={16}
+              duration={0.45}
+              viewport={{ once: true, margin: "-40px" }}
+              className="mb-6 max-w-2xl"
+            >
               <Badge
                 variant="default"
                 className="font-mono text-[10px] tracking-[0.16em]"
@@ -208,32 +226,44 @@ export default function BatchCompressorPage() {
                 Process single photos or bulk production asset folders directly
                 on your machine in four steps.
               </p>
-            </div>
+            </FadeInUp>
 
-            <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StaggerContainer
+              as="ol"
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+              staggerDelay={0.06}
+              viewport={{ once: true, margin: "-40px" }}
+            >
               {WORKFLOW_STEPS.map((item) => (
-                <li key={item.step} className="list-none">
-                  <Card className="h-full border-black/6 dark:border-white/10">
-                    <CardHeader className="pb-2">
-                      <span className="font-mono text-xs font-bold tracking-widest text-[#1856FF]">
-                        STEP {item.step}
-                      </span>
-                      <CardTitle className="text-base">{item.title}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-sm leading-relaxed text-[#141414]/70 dark:text-white/65">
-                        {item.description}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </li>
+                <StaggerItem as="li" key={item.step} className="list-none">
+                  <HoverLift y={-3} className="h-full">
+                    <Card className="h-full border-black/6 transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/35 hover:shadow-[0_10px_28px_-10px_rgba(24,86,255,0.22)] dark:border-white/10 dark:hover:border-[#1856FF]/40">
+                      <CardHeader className="pb-2">
+                        <span className="font-mono text-xs font-bold tracking-widest text-[#1856FF]">
+                          STEP {item.step}
+                        </span>
+                        <CardTitle className="text-base">{item.title}</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm leading-relaxed text-[#141414]/70 dark:text-white/65">
+                          {item.description}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  </HoverLift>
+                </StaggerItem>
               ))}
-            </ol>
+            </StaggerContainer>
           </section>
 
           {/* Format-specific strategies */}
           <section aria-labelledby="compressor-formats-heading">
-            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <FadeInUp
+              yOffset={16}
+              duration={0.45}
+              viewport={{ once: true, margin: "-40px" }}
+              className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
+            >
               <div className="max-w-2xl">
                 <Badge
                   variant="secondary"
@@ -259,36 +289,47 @@ export default function BatchCompressorPage() {
               >
                 Need format conversion? Open Image Converter
               </Link>
-            </div>
+            </FadeInUp>
 
-            <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <StaggerContainer
+              as="ul"
+              className="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
+              staggerDelay={0.05}
+              viewport={{ once: true, margin: "-40px" }}
+            >
               {FORMAT_STRATEGIES.map((item) => (
-                <li key={item.format} className="list-none">
-                  <Card className="h-full border-black/6 dark:border-white/10">
-                    <CardHeader className="pb-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <CardTitle className="text-base">
-                          {item.format}
-                        </CardTitle>
-                        <Badge
-                          variant="outline"
-                          className="shrink-0 font-mono text-[10px]"
-                        >
-                          {item.badge}
-                        </Badge>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-sm leading-relaxed text-[#141414]/70 dark:text-white/65">
-                        {item.summary}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </li>
+                <StaggerItem as="li" key={item.format} className="list-none">
+                  <HoverLift y={-3} className="h-full">
+                    <Card className="h-full border-black/6 transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/35 hover:shadow-[0_10px_28px_-10px_rgba(24,86,255,0.22)] dark:border-white/10 dark:hover:border-[#1856FF]/40">
+                      <CardHeader className="pb-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <CardTitle className="text-base">
+                            {item.format}
+                          </CardTitle>
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 font-mono text-[10px]"
+                          >
+                            {item.badge}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm leading-relaxed text-[#141414]/70 dark:text-white/65">
+                          {item.summary}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  </HoverLift>
+                </StaggerItem>
               ))}
-            </ul>
+            </StaggerContainer>
 
-            <div className="mt-6 rounded-2xl border border-black/8 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] p-4 dark:border-white/10">
+            <FadeInUp
+              yOffset={10}
+              duration={0.4}
+              className="mt-6 rounded-2xl border border-black/8 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] p-4 dark:border-white/10"
+            >
               <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#3A344E]/80 dark:text-white/60">
                 <FileCheck2 className="size-4 text-[#1856FF]" aria-hidden="true" />
                 Accepted extensions ({SUPPORTED_EXTENSIONS.length} formats)
@@ -296,12 +337,17 @@ export default function BatchCompressorPage() {
               <p className="font-mono text-xs leading-relaxed text-[#141414]/75 dark:text-white/70">
                 {SUPPORTED_EXTENSIONS.map((ext) => `.${ext}`).join(" · ")}
               </p>
-            </div>
+            </FadeInUp>
           </section>
 
           {/* Guarantees */}
           <section aria-labelledby="compressor-guarantees-heading">
-            <div className="mb-6 max-w-2xl">
+            <FadeInUp
+              yOffset={16}
+              duration={0.45}
+              viewport={{ once: true, margin: "-40px" }}
+              className="mb-6 max-w-2xl"
+            >
               <Badge
                 variant="success"
                 className="font-mono text-[10px] tracking-[0.16em]"
@@ -314,14 +360,19 @@ export default function BatchCompressorPage() {
               >
                 Built for visual fidelity, speed, and privacy
               </h2>
-            </div>
+            </FadeInUp>
 
-            <ul className="grid gap-4 sm:grid-cols-2">
+            <StaggerContainer
+              as="ul"
+              className="grid gap-4 sm:grid-cols-2"
+              staggerDelay={0.05}
+              viewport={{ once: true, margin: "-40px" }}
+            >
               {GUARANTEES.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <li key={item.title} className="list-none">
-                    <Card className="h-full border-black/6 dark:border-white/10">
+                  <StaggerItem as="li" key={item.title} className="list-none">
+                    <Card className="h-full border-black/6 transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/35 hover:shadow-[0_10px_28px_-10px_rgba(24,86,255,0.22)] dark:border-white/10 dark:hover:border-[#1856FF]/40">
                       <CardContent className="flex gap-4 p-5">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1856FF]/10 text-[#1856FF]">
                           <Icon className="size-5" aria-hidden="true" />
@@ -336,12 +387,16 @@ export default function BatchCompressorPage() {
                         </div>
                       </CardContent>
                     </Card>
-                  </li>
+                  </StaggerItem>
                 );
               })}
-            </ul>
+            </StaggerContainer>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1856FF]/20 bg-[#1856FF]/6 px-5 py-4 text-sm">
+            <FadeInUp
+              yOffset={10}
+              duration={0.4}
+              className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1856FF]/20 bg-[#1856FF]/6 px-5 py-4 text-sm"
+            >
               <p className="flex items-center gap-2 text-[#141414]/80 dark:text-white/80">
                 <SlidersHorizontal
                   className="size-4 shrink-0 text-[#1856FF]"
@@ -366,12 +421,17 @@ export default function BatchCompressorPage() {
                   Read Compressor Guide
                 </Link>
               </div>
-            </div>
+            </FadeInUp>
           </section>
 
           {/* FAQ */}
           <section aria-labelledby="compressor-faq-heading">
-            <div className="mb-6 max-w-2xl">
+            <FadeInUp
+              yOffset={14}
+              duration={0.45}
+              viewport={{ once: true, margin: "-40px" }}
+              className="mb-6 max-w-2xl"
+            >
               <Badge
                 variant="outline"
                 className="font-mono text-[10px] tracking-[0.16em]"
@@ -384,13 +444,13 @@ export default function BatchCompressorPage() {
               >
                 Frequently asked questions
               </h2>
-            </div>
+            </FadeInUp>
 
             <div className="space-y-3">
               {BATCH_COMPRESSOR_FAQS.map((faq) => (
                 <details
                   key={faq.q}
-                  className="group rounded-2xl border border-black/8 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] px-5 py-4 transition-colors open:border-[#1856FF]/30 dark:border-white/10"
+                  className="qx-faq-details group rounded-2xl border border-black/8 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] px-5 py-4 transition-colors open:border-[#1856FF]/30 dark:border-white/10"
                 >
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1856FF] dark:text-white [&::-webkit-details-marker]:hidden">
                     <span>{faq.q}</span>

@@ -172,8 +172,8 @@ const FeaturesSection: React.FC = () => {
                 <HoverCard className="h-full rounded-2xl">
                   <Card
                     className={cn(
-                      "group h-full border-black/6 dark:border-white/10 motion-safe:transition-colors motion-safe:duration-200",
-                      "motion-safe:hover:border-[#1856FF]/30 dark:motion-safe:hover:border-[#1856FF]/40"
+                      "group h-full border-black/6 dark:border-white/10 transition-colors duration-200",
+                      "hover:border-[#1856FF]/30 dark:hover:border-[#1856FF]/40"
                     )}
                   >
                     <CardHeader className="pb-2">
@@ -183,7 +183,7 @@ const FeaturesSection: React.FC = () => {
                           feature.accent,
                           "ring-1",
                           feature.ring,
-                          "motion-safe:group-hover:scale-105 motion-safe:group-hover:shadow-md motion-safe:group-hover:ring-2"
+                          "motion-safe:group-hover:scale-105 group-hover:shadow-md group-hover:ring-2"
                         )}
                       >
                         <Icon
@@ -195,12 +195,12 @@ const FeaturesSection: React.FC = () => {
                           aria-hidden
                         />
                       </div>
-                      <CardTitle className="text-lg leading-snug transition-colors duration-200 motion-safe:group-hover:text-[#1856FF] dark:motion-safe:group-hover:text-[#a5c4ff]">
+                      <CardTitle className="text-lg leading-snug transition-colors duration-200 group-hover:text-[#1856FF] dark:group-hover:text-[#a5c4ff]">
                         {feature.title}
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <CardDescription className="text-base leading-relaxed transition-colors duration-200 motion-safe:group-hover:text-[#141414]/90 dark:motion-safe:group-hover:text-white/85">
+                      <CardDescription className="text-base leading-relaxed transition-colors duration-200 group-hover:text-[#141414]/90 dark:group-hover:text-white/85">
                         {feature.description}
                       </CardDescription>
                     </CardContent>
@@ -228,7 +228,7 @@ const FeaturesSection: React.FC = () => {
               scale={1.01}
               stiffness={400}
               damping={25}
-              className="relative flex flex-col items-center gap-3 rounded-full border border-[#1856FF]/25 bg-[color-mix(in_srgb,var(--surface)_82%,transparent)] px-6 py-4 text-center shadow-[0_12px_40px_-18px_rgba(24,86,255,0.35)] backdrop-blur-xl transition-all duration-200 motion-safe:hover:scale-[1.01] motion-safe:hover:border-[#1856FF]/40 motion-safe:hover:shadow-[0_20px_40px_-18px_rgba(24,86,255,0.45)] dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] sm:flex-row sm:text-left"
+              className="relative flex flex-col items-center gap-3 rounded-full border border-[#1856FF]/25 bg-[color-mix(in_srgb,var(--surface)_82%,transparent)] px-6 py-4 text-center shadow-[0_12px_40px_-18px_rgba(24,86,255,0.35)] backdrop-blur-xl transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/40 hover:shadow-[0_20px_40px_-18px_rgba(24,86,255,0.45)] dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] sm:flex-row sm:text-left"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1856FF]/12 text-[#1856FF] transition-all duration-200 dark:bg-[#1856FF]/25 dark:text-[#a5c4ff]">
                 <Sparkles className="h-5 w-5" aria-hidden />

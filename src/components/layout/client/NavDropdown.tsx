@@ -55,14 +55,11 @@ export default function NavDropdown({
   const closeDropdown = useCallback(
     (restoreFocus = false) => {
       setOpen(false);
-      if (shouldReduceMotion) {
-        setPanelVisible(false);
-      }
       if (restoreFocus) {
         triggerRef.current?.focus({ preventScroll: true });
       }
     },
-    [shouldReduceMotion]
+    []
   );
 
   const toggleDropdown = useCallback(() => {
@@ -121,9 +118,19 @@ export default function NavDropdown({
 
   const panelVariants: Variants = shouldReduceMotion
     ? {
-        closed: { opacity: 0, y: 0, scale: 1 },
-        open: { opacity: 1, y: 0, scale: 1, transition: { duration: 0 } },
-        exit: { opacity: 0, y: 0, scale: 1, transition: { duration: 0 } },
+        closed: { opacity: 0, y: 0, scale: 1, transition: { duration: 0 } },
+        open: {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: { duration: 0.16, ease: "easeOut" },
+        },
+        exit: {
+          opacity: 0,
+          y: 0,
+          scale: 1,
+          transition: { duration: 0.12, ease: "easeIn" },
+        },
       }
     : {
         closed: { opacity: 0, y: 6, scale: 0.97, transition: { duration: 0 } },
@@ -170,7 +177,7 @@ export default function NavDropdown({
           animate={{ rotate: open ? 180 : 0 }}
           transition={
             shouldReduceMotion
-              ? { duration: 0 }
+              ? { duration: 0.15, ease: "easeInOut" }
               : { duration: 0.2, ease: "easeInOut" }
           }
           className="flex items-center"

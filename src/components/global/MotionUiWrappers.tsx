@@ -9,15 +9,12 @@ import {
   type CSSProperties,
   type ReactNode,
   useEffect,
-  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { cn } from "@/lib/utils";
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 // ---------------------------------------------------------------------------
 // Hydration-safe reduced-motion subscription
@@ -145,16 +142,39 @@ function getScrollableAncestors(el: HTMLElement): HTMLElement[] {
   return ancestors;
 }
 
+function isVerticallyInTriggerZone(
+  rect: DOMRect,
+  vh: number,
+  bottomInset: number,
+  amount?: number | "some" | "all"
+): boolean {
+  const triggerY = Math.max(0, vh - bottomInset);
+  if (rect.top >= triggerY) return false;
+  if (amount === "all") {
+    return rect.bottom <= vh;
+  }
+  if (typeof amount === "number") {
+    const visibleHeight = Math.min(rect.bottom, triggerY) - Math.max(rect.top, 0);
+    return rect.height > 0
+      ? visibleHeight / rect.height >= amount
+      : rect.top < triggerY;
+  }
+  return true;
+}
+
 /**
  * Hydration-safe scroll reveal hook.
  *
- * - During SSR and the first hydration pass (`phase === "ssr"`), elements
+ * - During SSR and the initial hydration commit (`phase === "ssr"`), elements
  *   render at full visibility (`opacity: 1`, zero `opacity: 0` inline styles).
- * - Immediately after hydration, elements that are genuinely below the fold (or
- *   horizontally off-screen) snap to their hidden state off-screen (`"armed"`)
- *   and animate smoothly to `"visible"` when intersecting the viewport.
- * - Elements already in or above the viewport, or when reduced motion is
- *   preferred, remain `"visible"` with zero flicker.
+ * - After mount & Next.js client-navigation scroll reset settle (via
+ *   `useEffect` + `requestAnimationFrame`), elements that are genuinely below
+ *   the fold (or horizontally off-screen) snap to their hidden state
+ *   off-screen (`"armed"`) and animate smoothly to `"visible"` when
+ *   intersecting the viewport.
+ * - Elements already in or above the viewport remain `"visible"` with zero
+ *   flicker. Under `prefers-reduced-motion: reduce`, wrappers still transition
+ *   gently using opacity-only fades without spatial transforms or infinite loops.
  * - Includes scroll, bottom-of-page, resize, hashchange, and focus fallbacks so
  *   content can never get stuck invisible if IntersectionObserver misses it.
  */
@@ -169,105 +189,126 @@ function useSafeInViewReveal(
   const margin = viewport.margin ?? "0px";
   const amount = viewport.amount;
 
-  useIsomorphicLayoutEffect(() => {
-    if (shouldReduceMotion) {
-      setPhase("visible");
-      return;
-    }
-
+  useEffect(() => {
     const el = ref.current;
     if (!el) {
-      setPhase("visible");
       return;
     }
 
-    const vh = window.innerHeight || document.documentElement.clientHeight;
-    const vw = window.innerWidth || document.documentElement.clientWidth;
-    const rect = el.getBoundingClientRect();
-    const isHorizontallyOutside = rect.left >= vw || rect.right <= 0;
+    let cancelled = false;
+    let disconnectAll: (() => void) | null = null;
 
-    if (rect.top < vh && !isHorizontallyOutside) {
-      setPhase("visible");
-      return;
-    }
+    // Defer viewport measurement by one animation frame so:
+    // 1) Next.js App Router finishes resetting window.scrollY on client-side
+    //    <Link> navigations before we evaluate rect.top.
+    // 2) Framer Motion's mount useEffect has cleared `isInitialRender`, so
+    //    transitioning `animate` from "visible" -> "hidden" when `initial={false}`
+    //    is never suppressed.
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
 
-    setPhase("armed");
-
-    if (typeof IntersectionObserver === "undefined") {
-      setPhase("visible");
-      return;
-    }
-
-    const bottomInset = parseBottomMarginInset(margin);
-    const threshold =
-      amount === "all" ? 1 : typeof amount === "number" ? amount : 0;
-
-    let revealed = false;
-
-    const disconnectAll = () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", onFallbackCheck);
-      window.removeEventListener("resize", onFallbackCheck);
-      window.removeEventListener("hashchange", onFallbackCheck);
-      for (const ancestor of scrollAncestors) {
-        ancestor.removeEventListener("scroll", onFallbackCheck);
-      }
-    };
-
-    const reveal = () => {
-      if (revealed) return;
-      revealed = true;
-      setPhase("visible");
-      if (once) {
-        disconnectAll();
-      }
-    };
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            reveal();
-            break;
-          } else if (!once && revealed) {
-            revealed = false;
-            setPhase("armed");
-          }
-        }
-      },
-      { rootMargin: margin, threshold }
-    );
-
-    const onFallbackCheck = () => {
-      if (revealed) return;
-      const r = el.getBoundingClientRect();
-      const curVh = window.innerHeight || document.documentElement.clientHeight;
-      const curVw = window.innerWidth || document.documentElement.clientWidth;
-      const horizontalInView = r.left < curVw && r.right > 0;
-      const passedHorizontally = r.right <= 0 && r.top < curVh;
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      const vw = window.innerWidth || document.documentElement.clientWidth;
+      const rect = el.getBoundingClientRect();
+      const isHorizontallyOutside = rect.left >= vw || rect.right <= 0;
+      const bottomInset = parseBottomMarginInset(margin);
       const atPageBottom =
-        window.scrollY + curVh >= document.documentElement.scrollHeight - 8;
+        window.scrollY + vh >= document.documentElement.scrollHeight - 8;
 
       if (
-        r.bottom <= 0 ||
-        passedHorizontally ||
-        (horizontalInView && (r.top <= curVh - bottomInset || atPageBottom))
+        rect.bottom <= 0 ||
+        (!isHorizontallyOutside &&
+          (isVerticallyInTriggerZone(rect, vh, bottomInset, amount) ||
+            (atPageBottom && rect.top < vh)))
       ) {
-        reveal();
+        setPhase("visible");
+        return;
       }
+
+      setPhase("armed");
+
+      if (typeof IntersectionObserver === "undefined") {
+        setPhase("visible");
+        return;
+      }
+
+      const threshold =
+        amount === "all" ? 1 : typeof amount === "number" ? amount : 0;
+
+      let revealed = false;
+      const scrollAncestors = getScrollableAncestors(el);
+
+      const cleanupListeners = () => {
+        observer.disconnect();
+        window.removeEventListener("scroll", onFallbackCheck);
+        window.removeEventListener("resize", onFallbackCheck);
+        window.removeEventListener("hashchange", onFallbackCheck);
+        for (const ancestor of scrollAncestors) {
+          ancestor.removeEventListener("scroll", onFallbackCheck);
+        }
+      };
+      disconnectAll = cleanupListeners;
+
+      const reveal = () => {
+        if (cancelled || revealed) return;
+        revealed = true;
+        setPhase("visible");
+        if (once) {
+          cleanupListeners();
+        }
+      };
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              reveal();
+              break;
+            } else if (!once && revealed) {
+              revealed = false;
+              setPhase("armed");
+            }
+          }
+        },
+        { rootMargin: margin, threshold }
+      );
+
+      const onFallbackCheck = () => {
+        if (cancelled || revealed) return;
+        const r = el.getBoundingClientRect();
+        const curVh = window.innerHeight || document.documentElement.clientHeight;
+        const curVw = window.innerWidth || document.documentElement.clientWidth;
+        const horizontalInView = r.left < curVw && r.right > 0;
+        const passedHorizontally = r.right <= 0 && r.top < curVh;
+        const curAtBottom =
+          window.scrollY + curVh >= document.documentElement.scrollHeight - 8;
+
+        if (
+          r.bottom <= 0 ||
+          passedHorizontally ||
+          (horizontalInView &&
+            (isVerticallyInTriggerZone(r, curVh, bottomInset, amount) ||
+              curAtBottom))
+        ) {
+          reveal();
+        }
+      };
+
+      observer.observe(el);
+      window.addEventListener("scroll", onFallbackCheck, { passive: true });
+      window.addEventListener("resize", onFallbackCheck, { passive: true });
+      window.addEventListener("hashchange", onFallbackCheck, { passive: true });
+      for (const ancestor of scrollAncestors) {
+        ancestor.addEventListener("scroll", onFallbackCheck, { passive: true });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      disconnectAll?.();
     };
-
-    const scrollAncestors = getScrollableAncestors(el);
-    observer.observe(el);
-    window.addEventListener("scroll", onFallbackCheck, { passive: true });
-    window.addEventListener("resize", onFallbackCheck, { passive: true });
-    window.addEventListener("hashchange", onFallbackCheck, { passive: true });
-    for (const ancestor of scrollAncestors) {
-      ancestor.addEventListener("scroll", onFallbackCheck, { passive: true });
-    }
-
-    return disconnectAll;
-  }, [shouldReduceMotion, once, margin, amount]);
+  }, [ref, once, margin, amount]);
 
   const revealOnFocus = () => {
     if (phase === "armed") {
@@ -415,20 +456,62 @@ function ScrollReveal({
   );
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
-  const variants: Variants = {
-    hidden: {
-      opacity: 0,
-      ...hiddenTransform,
-      transition: { duration: 0 },
-    },
-    visible: {
-      opacity: 1,
-      ...visibleTransform,
-      transition: shouldReduceMotion
-        ? { duration: 0 }
-        : { duration, delay, ease },
-    },
-  };
+  const hiddenX = hiddenTransform?.x;
+  const hiddenY = hiddenTransform?.y;
+  const hiddenScale = hiddenTransform?.scale;
+  const visibleX = visibleTransform?.x;
+  const visibleY = visibleTransform?.y;
+  const visibleScale = visibleTransform?.scale;
+  const easeKey = Array.isArray(ease) ? ease.join(",") : String(ease);
+
+  const variants: Variants = useMemo(
+    () =>
+      shouldReduceMotion
+        ? {
+            hidden: {
+              opacity: 0,
+              transition: { duration: 0 },
+            },
+            visible: {
+              opacity: 1,
+              transition: {
+                duration: Math.min(duration, 0.35),
+                delay: Math.min(delay, 0.1),
+                ease: "easeOut",
+              },
+            },
+          }
+        : {
+            hidden: {
+              opacity: 0,
+              ...(hiddenX !== undefined ? { x: hiddenX } : {}),
+              ...(hiddenY !== undefined ? { y: hiddenY } : {}),
+              ...(hiddenScale !== undefined ? { scale: hiddenScale } : {}),
+              transition: { duration: 0 },
+            },
+            visible: {
+              opacity: 1,
+              ...(visibleX !== undefined ? { x: visibleX } : {}),
+              ...(visibleY !== undefined ? { y: visibleY } : {}),
+              ...(visibleScale !== undefined ? { scale: visibleScale } : {}),
+              transition: { duration, delay, ease },
+            },
+          },
+    // easeKey captures tuple stability even when callers pass inline arrays
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      hiddenX,
+      hiddenY,
+      hiddenScale,
+      visibleX,
+      visibleY,
+      visibleScale,
+      shouldReduceMotion,
+      duration,
+      delay,
+      easeKey,
+    ]
+  );
 
   return (
     <MotionTag
@@ -562,18 +645,24 @@ export function StaggerContainer({
   );
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
-  const containerVariants: Variants = {
-    hidden: { opacity: 0, transition: { duration: 0 } },
-    visible: {
-      opacity: 1,
-      transition: shouldReduceMotion
-        ? { duration: 0 }
-        : {
-            staggerChildren: staggerDelay,
-            delayChildren: delay,
-          },
-    },
-  };
+  const containerVariants: Variants = useMemo(
+    () => ({
+      hidden: { opacity: 0, transition: { duration: 0 } },
+      visible: {
+        opacity: 1,
+        transition: shouldReduceMotion
+          ? {
+              staggerChildren: Math.min(staggerDelay, 0.04),
+              delayChildren: Math.min(delay, 0.05),
+            }
+          : {
+              staggerChildren: staggerDelay,
+              delayChildren: delay,
+            },
+      },
+    }),
+    [shouldReduceMotion, staggerDelay, delay]
+  );
 
   return (
     <MotionTag
@@ -613,14 +702,29 @@ export function StaggerItem({
   const shouldReduceMotion = useSafeReducedMotion();
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
-  const itemVariants: Variants = {
-    hidden: { opacity: 0, y: yOffset, transition: { duration: 0 } },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: shouldReduceMotion ? { duration: 0 } : { duration, ease },
-    },
-  };
+  const easeKey = Array.isArray(ease) ? ease.join(",") : String(ease);
+
+  const itemVariants: Variants = useMemo(
+    () =>
+      shouldReduceMotion
+        ? {
+            hidden: { opacity: 0, transition: { duration: 0 } },
+            visible: {
+              opacity: 1,
+              transition: { duration: Math.min(duration, 0.28), ease: "easeOut" },
+            },
+          }
+        : {
+            hidden: { opacity: 0, y: yOffset, transition: { duration: 0 } },
+            visible: {
+              opacity: 1,
+              y: 0,
+              transition: { duration, ease },
+            },
+          },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [yOffset, shouldReduceMotion, duration, easeKey]
+  );
 
   return (
     <MotionTag role={role} variants={itemVariants} className={className}>
@@ -649,6 +753,14 @@ const cardHoverVariants: Variants = {
   },
 };
 
+const reducedCardHoverVariants: Variants = {
+  rest: { boxShadow: "0 1px 3px 0 rgb(0 0 0 / 0.05)" },
+  hover: {
+    boxShadow: "0 20px 48px -18px rgba(24, 86, 255, 0.35)",
+    transition: { duration: 0.2, ease: "easeOut" },
+  },
+};
+
 export function HoverCard({
   children,
   className,
@@ -659,20 +771,19 @@ export function HoverCard({
   as?: MotionTag;
 }) {
   const shouldReduceMotion = useSafeReducedMotion();
-
-  if (shouldReduceMotion) {
-    const StaticTag = as;
-    return <StaticTag className={className}>{children}</StaticTag>;
-  }
-
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
+
   return (
     <MotionTag
       initial="rest"
       animate="rest"
       whileHover="hover"
-      variants={cardHoverVariants}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      variants={shouldReduceMotion ? reducedCardHoverVariants : cardHoverVariants}
+      transition={
+        shouldReduceMotion
+          ? { duration: 0.2, ease: "easeOut" }
+          : { type: "spring", stiffness: 300, damping: 20 }
+      }
       className={className}
     >
       {children}
@@ -700,13 +811,13 @@ export function HoverLift({
   damping = 20,
 }: HoverLiftProps) {
   const shouldReduceMotion = useSafeReducedMotion();
+  const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
   if (shouldReduceMotion) {
     const StaticTag = as;
     return <StaticTag className={className}>{children}</StaticTag>;
   }
 
-  const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
   return (
     <MotionTag
       initial={false}

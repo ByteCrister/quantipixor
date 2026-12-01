@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
     Plus,
     Trash2,
@@ -11,28 +12,50 @@ import {
     Pencil,
     Check,
     X,
-    FileCode2,
+    Upload,
+    Maximize,
+    Minimize,
+    Workflow,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DiagramEditor } from "./DiagramEditor";
 import { DiagramRenderer, type RenderStatus } from "./DiagramRenderer";
-import { TemplatesMenu } from "./TemplatesMenu";
+import { ALL_TEMPLATES, TemplatesMenu } from "./TemplatesMenu";
 import { ExportMenu } from "./ExportMenu";
 import { EngineSelector } from "./EngineSelector";
 import { ResizeHandle } from "./ResizeHandle";
+import DiagramStudioLoading from "./DiagramStudioLoading";
+import { VisualToolbar } from "./canvas/VisualToolbar";
+import { ShapeLibrarySidebar } from "./canvas/ShapeLibrarySidebar";
+import { VisualCanvas } from "./canvas/VisualCanvas";
+import { PropertiesPanel } from "./canvas/PropertiesPanel";
+import { CanvasContextMenu } from "./canvas/CanvasContextMenu";
+import { ImageCropDialog } from "./canvas/ImageCropDialog";
 import { useDiagramStore } from "@/store/diagramStore";
+import { useVisualEditorStore } from "@/store/visualEditorStore";
 import {
-    DIAGRAM_TEMPLATES,
     DIAGRAM_TYPE_META,
     DEFAULT_CODE_BY_ENGINE,
     DEFAULT_CODE_BY_TYPE,
+    engineForTemplate,
     engineForType,
     type DiagramEngine,
+    type DiagramTemplate,
     type DiagramType,
+    type ImageNode,
+    type VisualDiagramDocument,
 } from "@/types/diagram.types";
+import {
+    cloneVisualDocumentForHistory,
+    createEmptyVisualDocument,
+} from "@/lib/diagrams/documentFactory";
+import { parseImportedDiagramJson } from "@/lib/diagrams/serialization";
+import { VISUAL_TEMPLATES } from "@/lib/diagrams/visualTemplates";
 import { toast } from "@/store/toastStore";
 
 const DIAGRAM_TYPES: DiagramType[] = [
+    "architecture",
+    "flowchart",
     "erd",
     "usecase",
     "activity",
@@ -45,10 +68,10 @@ const MIN_EDITOR_PX = 280;
 const MAX_EDITOR_PERCENT = 65;
 
 function TypeBadge({ type }: { type: DiagramType }) {
-    const meta = DIAGRAM_TYPE_META[type];
+    const meta = DIAGRAM_TYPE_META[type] ?? DIAGRAM_TYPE_META.architecture;
     return (
         <span
-            className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+            className="hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold sm:inline-flex"
             style={{
                 background: `${meta.color}18`,
                 color: meta.color,
@@ -64,12 +87,10 @@ function TypeBadge({ type }: { type: DiagramType }) {
 function InlineTitleEditor({ title, onSave }: { title: string; onSave: (v: string) => void }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(title);
-    const inputRef = useRef<HTMLInputElement>(null);
 
     const start = () => {
         setDraft(title);
         setEditing(true);
-        setTimeout(() => inputRef.current?.select(), 0);
     };
     const save = () => {
         onSave(draft.trim() || title);
@@ -80,14 +101,16 @@ function InlineTitleEditor({ title, onSave }: { title: string; onSave: (v: strin
         return (
             <div className="flex items-center gap-1">
                 <input
-                    ref={inputRef}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
+                    onFocus={(e) => e.currentTarget.select()}
                     onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         if (e.key === "Enter") save();
                         if (e.key === "Escape") setEditing(false);
                     }}
                     autoFocus
+                    aria-label="Diagram title"
                     className="min-w-0 border-b border-[#1856FF] bg-transparent text-sm font-semibold text-[#141414] outline-none dark:text-white"
                     style={{ width: `${Math.max(draft.length, 6)}ch` }}
                 />
@@ -115,7 +138,8 @@ function InlineTitleEditor({ title, onSave }: { title: string; onSave: (v: strin
         <button
             type="button"
             onClick={start}
-            className="group flex max-w-48 items-center gap-1.5 truncate text-sm font-semibold text-[#141414] dark:text-white"
+            className="group flex max-w-44 items-center gap-1.5 truncate text-sm font-semibold text-[#141414] dark:text-white"
+            title="Rename diagram"
         >
             <span className="truncate">{title}</span>
             <Pencil className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
@@ -127,17 +151,42 @@ export function DiagramStudio() {
     const {
         diagrams,
         activeDiagramId,
+        hasHydrated,
         createDiagram,
         createFromTemplate,
+        importDiagram,
         updateDiagram,
+        updateVisualDocument,
         setDiagramEngine,
         deleteDiagram,
         duplicateDiagram,
         setActiveDiagram,
-        getActiveDiagram,
-    } = useDiagramStore();
+    } = useDiagramStore(
+        useShallow((s) => ({
+            diagrams: s.diagrams,
+            activeDiagramId: s.activeDiagramId,
+            hasHydrated: s.hasHydrated,
+            createDiagram: s.createDiagram,
+            createFromTemplate: s.createFromTemplate,
+            importDiagram: s.importDiagram,
+            updateDiagram: s.updateDiagram,
+            updateVisualDocument: s.updateVisualDocument,
+            setDiagramEngine: s.setDiagramEngine,
+            deleteDiagram: s.deleteDiagram,
+            duplicateDiagram: s.duplicateDiagram,
+            setActiveDiagram: s.setActiveDiagram,
+        }))
+    );
 
-    const activeDiagram = getActiveDiagram();
+    const shapeLibraryOpen = useVisualEditorStore((s) => s.shapeLibraryOpen);
+    const setShapeLibraryOpen = useVisualEditorStore((s) => s.setShapeLibraryOpen);
+    const clearSelection = useVisualEditorStore((s) => s.clearSelection);
+    const pushHistorySnapshot = useVisualEditorStore((s) => s.pushHistorySnapshot);
+    const cropNodeId = useVisualEditorStore((s) => s.cropNodeId);
+    const setCropNodeId = useVisualEditorStore((s) => s.setCropNodeId);
+
+    const activeDiagram = diagrams.find((d) => d.id === activeDiagramId) ?? null;
+
     const [svgContent, setSvgContent] = useState("");
     const [renderStatus, setRenderStatus] = useState<RenderStatus>("idle");
     const [renderError, setRenderError] = useState<string | null>(null);
@@ -145,25 +194,47 @@ export function DiagramStudio() {
     const [editorCollapsed, setEditorCollapsed] = useState(false);
     const [editorWidthPx, setEditorWidthPx] = useState<number | null>(null);
     const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+
     const workspaceRef = useRef<HTMLDivElement>(null);
     const typeMenuRef = useRef<HTMLDivElement>(null);
+    const importInputRef = useRef<HTMLInputElement>(null);
+    const fitToScreenRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
         if (!typeMenuOpen) return;
         const onDoc = (e: MouseEvent) => {
             if (!typeMenuRef.current?.contains(e.target as Node)) setTypeMenuOpen(false);
         };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setTypeMenuOpen(false);
+        };
         document.addEventListener("mousedown", onDoc);
-        return () => document.removeEventListener("mousedown", onDoc);
+        window.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("mousedown", onDoc);
+            window.removeEventListener("keydown", onKey);
+        };
     }, [typeMenuOpen]);
 
-    // Ensure a diagram is selected when the list is non-empty
+    // Ensure a diagram is selected when list is non-empty
     useEffect(() => {
-        if (diagrams.length === 0) return;
+        if (!hasHydrated || diagrams.length === 0) return;
         if (!activeDiagramId || !diagrams.some((d) => d.id === activeDiagramId)) {
             setActiveDiagram(diagrams[0].id);
         }
-    }, [diagrams, activeDiagramId, setActiveDiagram]);
+    }, [hasHydrated, diagrams, activeDiagramId, setActiveDiagram]);
+
+    const handleSelectDiagram = useCallback(
+        (id: string) => {
+            if (id === activeDiagramId) return;
+            clearSelection();
+            setContextMenuPos(null);
+            setActiveDiagram(id);
+        },
+        [activeDiagramId, clearSelection, setActiveDiagram]
+    );
 
     const handleCodeChange = useCallback(
         (code: string) => {
@@ -171,6 +242,28 @@ export function DiagramStudio() {
             updateDiagram(activeDiagramId, { code });
         },
         [activeDiagramId, updateDiagram]
+    );
+
+    const handleVisualCommit = useCallback(
+        (nextDoc: VisualDiagramDocument, pushHistory = false) => {
+            if (!activeDiagramId || !activeDiagram) return;
+            if (pushHistory && activeDiagram.visual) {
+                pushHistorySnapshot(activeDiagramId, activeDiagram.visual);
+            }
+            updateVisualDocument(activeDiagramId, nextDoc);
+        },
+        [activeDiagram, activeDiagramId, pushHistorySnapshot, updateVisualDocument]
+    );
+
+    const handleViewportChange = useCallback(
+        (viewport: VisualDiagramDocument["viewport"]) => {
+            if (!activeDiagramId || !activeDiagram?.visual) return;
+            updateVisualDocument(activeDiagramId, {
+                ...activeDiagram.visual,
+                viewport,
+            });
+        },
+        [activeDiagram, activeDiagramId, updateVisualDocument]
     );
 
     const handleTitleSave = useCallback(
@@ -182,46 +275,85 @@ export function DiagramStudio() {
     );
 
     const handleTemplateSelect = useCallback(
-        (templateId: string) => {
-            const template = DIAGRAM_TEMPLATES.find((t) => t.id === templateId);
-            if (!template) {
-                toast({ variant: "error", message: "Template not found." });
-                return;
-            }
-            if (!template.code?.trim()) {
-                toast({ variant: "warning", message: `Template "${template.label}" has no code.` });
-                return;
-            }
-
+        (template: DiagramTemplate) => {
+            const engine = engineForTemplate(template);
             if (activeDiagramId) {
+                if (engine === "visual" && activeDiagram?.visual) {
+                    pushHistorySnapshot(activeDiagramId, activeDiagram.visual);
+                }
                 updateDiagram(activeDiagramId, {
                     code: template.code,
                     type: template.type,
-                    engine: engineForType(template.type),
+                    engine,
                     title: template.label,
+                    visual: template.visual
+                        ? cloneVisualDocumentForHistory(template.visual)
+                        : activeDiagram?.visual,
                 });
+                clearSelection();
                 toast({ variant: "success", message: `Applied "${template.label}" template.` });
             } else {
-                createFromTemplate(templateId);
+                createFromTemplate(template.id, ALL_TEMPLATES);
                 toast({ variant: "success", message: `Created from "${template.label}".` });
             }
         },
-        [activeDiagramId, createFromTemplate, updateDiagram]
+        [
+            activeDiagram,
+            activeDiagramId,
+            clearSelection,
+            createFromTemplate,
+            pushHistorySnapshot,
+            updateDiagram,
+        ]
     );
 
     const handleEngineChange = useCallback(
         (engine: DiagramEngine, resetCode: boolean) => {
             if (!activeDiagramId) return;
+            clearSelection();
             setDiagramEngine(activeDiagramId, engine, { resetCode });
             toast({
                 variant: "success",
-                message: resetCode
-                    ? `Loaded ${engine === "mermaid" ? "Mermaid" : "PlantUML"} starter template.`
-                    : `Switched to ${engine === "mermaid" ? "Mermaid" : "PlantUML"}.`,
+                message:
+                    engine === "visual"
+                        ? "Switched to Visual Canvas."
+                        : resetCode
+                          ? `Loaded ${engine === "mermaid" ? "Mermaid" : "PlantUML"} starter template.`
+                          : `Switched to ${engine === "mermaid" ? "Mermaid" : "PlantUML"}.`,
             });
         },
-        [activeDiagramId, setDiagramEngine]
+        [activeDiagramId, clearSelection, setDiagramEngine]
     );
+
+    const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const parsed = parseImportedDiagramJson(text);
+            if (!parsed.record) {
+                toast({
+                    variant: "error",
+                    title: "Invalid diagram file",
+                    message: parsed.error ?? "Could not parse diagram JSON.",
+                });
+                return;
+            }
+            importDiagram(parsed.record);
+            clearSelection();
+            toast({
+                variant: "success",
+                title: "Imported!",
+                message: `Loaded "${parsed.record.title}".`,
+            });
+        } catch (err) {
+            toast({
+                variant: "error",
+                message: err instanceof Error ? err.message : "Failed to read file.",
+            });
+        }
+    };
 
     const handleSvgReady = useCallback((svg: string) => {
         setSvgContent(svg);
@@ -232,69 +364,126 @@ export function DiagramStudio() {
         setRenderError(error);
     }, []);
 
-    const handleResize = useCallback((deltaPx: number) => {
-        const workspace = workspaceRef.current;
-        if (!workspace) return;
-        const total = workspace.clientWidth;
-        const current = editorWidthPx ?? total * 0.42;
-        const next = Math.min(
-            total * (MAX_EDITOR_PERCENT / 100),
-            Math.max(MIN_EDITOR_PX, current + deltaPx)
-        );
-        setEditorWidthPx(next);
-    }, [editorWidthPx]);
+    const handleResize = useCallback(
+        (deltaPx: number) => {
+            const workspace = workspaceRef.current;
+            if (!workspace) return;
+            const total = workspace.clientWidth;
+            const current = editorWidthPx ?? total * 0.42;
+            const next = Math.min(
+                total * (MAX_EDITOR_PERCENT / 100),
+                Math.max(MIN_EDITOR_PX, current + deltaPx)
+            );
+            setEditorWidthPx(next);
+        },
+        [editorWidthPx]
+    );
 
     const handleNewDiagram = (type: DiagramType) => {
+        clearSelection();
         createDiagram(type);
         setTypeMenuOpen(false);
     };
 
+    if (!hasHydrated) {
+        return <DiagramStudioLoading />;
+    }
+
     if (diagrams.length === 0) {
         return (
-            <div className="flex min-h-[100dvh] flex-col bg-[var(--background)]">
-                <div className="flex flex-1 items-center justify-center px-6">
-                    <div className="flex max-w-md flex-col items-center gap-6 text-center">
+            <div className="flex min-h-[calc(100dvh-5rem)] flex-col bg-[var(--background)]">
+                <input
+                    ref={importInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleImportFile}
+                    className="sr-only"
+                />
+                <div className="flex flex-1 items-center justify-center px-6 py-10">
+                    <div className="flex w-full max-w-2xl flex-col items-center gap-6 text-center">
                         <div className="flex size-16 items-center justify-center rounded-2xl bg-[#1856FF]/10 shadow-lg shadow-[#1856FF]/10">
-                            <FileCode2 className="size-8 text-[#1856FF] dark:text-[#7ab0ff]" />
+                            <Workflow className="size-8 text-[#1856FF] dark:text-[#7ab0ff]" />
                         </div>
                         <div>
-                            <h2 className="mb-2 text-xl font-bold text-[#141414] dark:text-white">
-                                No diagrams yet
+                            <h2 className="mb-2 text-2xl font-bold text-[#141414] dark:text-white">
+                                Quantipixor Diagram Studio
                             </h2>
-                            <p className="text-sm text-[#141414]/55 dark:text-white/50">
-                                Pick a diagram type below. Each opens with the right engine — Mermaid
-                                or PlantUML — and a starter template.
+                            <p className="text-sm text-[#141414]/60 dark:text-white/55">
+                                Build visual architecture &amp; flowchart diagrams on an interactive
+                                canvas, or author live Mermaid &amp; PlantUML diagrams.
                             </p>
                         </div>
-                        <div className="flex w-full flex-col gap-2">
-                            {DIAGRAM_TYPES.map((type) => {
-                                const meta = DIAGRAM_TYPE_META[type];
-                                return (
+
+                        <div className="w-full space-y-2 text-left">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[#141414]/50 dark:text-white/45">
+                                Starter Visual Templates
+                            </p>
+                            <div className="grid gap-2.5 sm:grid-cols-2">
+                                {VISUAL_TEMPLATES.map((tpl) => (
                                     <button
-                                        key={type}
+                                        key={tpl.id}
                                         type="button"
-                                        onClick={() => createDiagram(type)}
+                                        onClick={() => createFromTemplate(tpl.id, ALL_TEMPLATES)}
                                         className={cn(
-                                            "flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors",
-                                            "border-black/6 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)]",
-                                            "hover:border-[#1856FF]/25 hover:bg-[#1856FF]/6",
-                                            "dark:border-white/8 dark:hover:bg-[#1856FF]/10"
+                                            "flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-all",
+                                            "border-[#1856FF]/20 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)]",
+                                            "hover:border-[#1856FF]/50 hover:bg-[#1856FF]/6"
                                         )}
                                     >
-                                        <span
-                                            className="size-2 shrink-0 rounded-full"
-                                            style={{ background: meta.color }}
-                                        />
-                                        <span className="text-sm font-medium text-[#141414] dark:text-white">
-                                            {meta.label}
+                                        <span className="text-sm font-semibold text-[#141414] dark:text-white">
+                                            {tpl.label}
                                         </span>
-                                        <span className="ml-auto text-xs capitalize text-[#141414]/45 dark:text-white/40">
-                                            {meta.engine}
+                                        <span className="text-xs text-[#141414]/55 dark:text-white/50">
+                                            {tpl.description}
                                         </span>
                                     </button>
-                                );
-                            })}
+                                ))}
+                            </div>
                         </div>
+
+                        <div className="w-full space-y-2 text-left">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[#141414]/50 dark:text-white/45">
+                                Blank Diagrams
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {DIAGRAM_TYPES.map((type) => {
+                                    const meta = DIAGRAM_TYPE_META[type];
+                                    return (
+                                        <button
+                                            key={type}
+                                            type="button"
+                                            onClick={() => createDiagram(type)}
+                                            className={cn(
+                                                "flex items-center gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors",
+                                                "border-black/6 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)]",
+                                                "hover:border-[#1856FF]/25 hover:bg-[#1856FF]/6",
+                                                "dark:border-white/8 dark:hover:bg-[#1856FF]/10"
+                                            )}
+                                        >
+                                            <span
+                                                className="size-2 shrink-0 rounded-full"
+                                                style={{ background: meta.color }}
+                                            />
+                                            <span className="text-sm font-medium text-[#141414] dark:text-white">
+                                                {meta.label}
+                                            </span>
+                                            <span className="ml-auto text-xs capitalize text-[#141414]/45 dark:text-white/40">
+                                                {meta.engine === "visual" ? "Canvas" : meta.engine}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => importInputRef.current?.click()}
+                            className="inline-flex items-center gap-2 rounded-full border border-black/10 px-4 py-2 text-xs font-semibold text-[#141414]/75 hover:border-[#1856FF]/35 hover:text-[#1856FF] dark:border-white/15 dark:text-white/75"
+                        >
+                            <Upload className="size-3.5" />
+                            Import .qpx.json diagram file
+                        </button>
                     </div>
                 </div>
             </div>
@@ -313,75 +502,114 @@ export function DiagramStudio() {
           ? { width: editorWidthPx }
           : { width: "42%" };
 
+    const visualDoc = activeDiagram?.visual ?? createEmptyVisualDocument();
+    const cropNode =
+        cropNodeId && visualDoc.nodes[cropNodeId]?.kind === "image"
+            ? (visualDoc.nodes[cropNodeId] as ImageNode)
+            : null;
+    const cropAsset = cropNode ? visualDoc.assets[cropNode.assetId] ?? null : null;
+
     return (
-        <div className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--background)]">
+        <div
+            className={cn(
+                "flex flex-col overflow-hidden bg-[var(--background)]",
+                isFullscreen
+                    ? "fixed inset-0 z-50 h-[100dvh]"
+                    : "h-[calc(100dvh-4.85rem)] min-h-[580px]"
+            )}
+        >
+            <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFile}
+                className="sr-only"
+                aria-label="Import native diagram JSON file"
+            />
+
             <div className="flex min-h-0 flex-1 overflow-hidden">
                 {/* Diagram list */}
                 <aside
+                    data-lenis-prevent
+                    aria-label="Saved diagrams"
                     className={cn(
-                        "flex shrink-0 flex-col overflow-hidden border-r border-black/6 transition-all duration-200 dark:border-white/8",
+                        "flex shrink-0 flex-col overflow-hidden border-r border-black/6 transition-[width] duration-200 dark:border-white/8",
                         "bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] backdrop-blur-xl"
                     )}
-                    style={{ width: listOpen ? 220 : 0 }}
+                    style={{ width: listOpen ? 216 : 0 }}
                 >
-                    <div className="flex shrink-0 items-center justify-between border-b border-black/6 px-3 py-3 dark:border-white/8">
+                    <div className="flex shrink-0 items-center justify-between border-b border-black/6 px-3 py-2.5 dark:border-white/8">
                         <span className="text-xs font-semibold uppercase tracking-widest text-[#141414]/45 dark:text-white/40">
                             Diagrams
                         </span>
-                        <div ref={typeMenuRef} className="relative">
+                        <div className="flex items-center gap-1">
                             <button
                                 type="button"
-                                onClick={() => setTypeMenuOpen((v) => !v)}
-                                className="flex items-center gap-0.5 rounded-lg p-1 text-[#141414]/50 transition-colors hover:bg-[#1856FF]/10 hover:text-[#1856FF] dark:text-white/50 dark:hover:text-[#7ab0ff]"
-                                aria-label="New diagram"
+                                onClick={() => importInputRef.current?.click()}
+                                title="Import .qpx.json"
+                                aria-label="Import diagram file"
+                                className="rounded-lg p-1 text-[#141414]/50 transition-colors hover:bg-[#1856FF]/10 hover:text-[#1856FF] dark:text-white/50 dark:hover:text-[#7ab0ff]"
                             >
-                                <Plus className="size-3.5" />
-                                <ChevronDown className="size-3" />
+                                <Upload className="size-3.5" />
                             </button>
-                            {typeMenuOpen && (
-                                <div
-                                    className={cn(
-                                        "absolute top-full right-0 z-50 mt-1 w-44 overflow-hidden rounded-xl border shadow-xl",
-                                        "border-black/8 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] backdrop-blur-xl",
-                                        "dark:border-white/10"
-                                    )}
+                            <div ref={typeMenuRef} className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setTypeMenuOpen((v) => !v)}
+                                    className="flex items-center gap-0.5 rounded-lg p-1 text-[#141414]/50 transition-colors hover:bg-[#1856FF]/10 hover:text-[#1856FF] dark:text-white/50 dark:hover:text-[#7ab0ff]"
+                                    aria-label="New diagram"
+                                    aria-expanded={typeMenuOpen}
                                 >
-                                    {DIAGRAM_TYPES.map((type) => {
-                                        const meta = DIAGRAM_TYPE_META[type];
-                                        return (
-                                            <button
-                                                key={type}
-                                                type="button"
-                                                onClick={() => handleNewDiagram(type)}
-                                                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-[#141414] transition-colors hover:bg-[#1856FF]/8 dark:text-white dark:hover:bg-[#1856FF]/12"
-                                            >
-                                                <span
-                                                    className="size-2 shrink-0 rounded-full"
-                                                    style={{ background: meta.color }}
-                                                />
-                                                <span className="font-medium">{meta.label}</span>
-                                                <span className="ml-auto text-[10px] capitalize text-[#141414]/40 dark:text-white/35">
-                                                    {meta.engine}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                                    <Plus className="size-3.5" />
+                                    <ChevronDown className="size-3" />
+                                </button>
+                                {typeMenuOpen && (
+                                    <div
+                                        className={cn(
+                                            "absolute top-full right-0 z-50 mt-1 w-48 overflow-hidden rounded-xl border shadow-xl",
+                                            "border-black/8 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] backdrop-blur-xl",
+                                            "dark:border-white/10"
+                                        )}
+                                    >
+                                        {DIAGRAM_TYPES.map((type) => {
+                                            const meta = DIAGRAM_TYPE_META[type];
+                                            return (
+                                                <button
+                                                    key={type}
+                                                    type="button"
+                                                    onClick={() => handleNewDiagram(type)}
+                                                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-[#141414] transition-colors hover:bg-[#1856FF]/8 dark:text-white dark:hover:bg-[#1856FF]/12"
+                                                >
+                                                    <span
+                                                        className="size-2 shrink-0 rounded-full"
+                                                        style={{ background: meta.color }}
+                                                    />
+                                                    <span className="font-medium">{meta.label}</span>
+                                                    <span className="ml-auto text-[10px] capitalize text-[#141414]/40 dark:text-white/35">
+                                                        {meta.engine === "visual"
+                                                            ? "Canvas"
+                                                            : meta.engine}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
 
                     <div className="flex-1 overflow-y-auto py-1">
                         {diagrams.map((d) => {
                             const isActive = d.id === activeDiagramId;
-                            const meta = DIAGRAM_TYPE_META[d.type];
+                            const meta = DIAGRAM_TYPE_META[d.type] ?? DIAGRAM_TYPE_META.architecture;
                             return (
                                 <div key={d.id} className="group relative mx-1 my-0.5">
                                     <button
                                         type="button"
-                                        onClick={() => setActiveDiagram(d.id)}
+                                        onClick={() => handleSelectDiagram(d.id)}
                                         className={cn(
-                                            "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",
+                                            "flex w-full items-center gap-2 rounded-lg py-2 pl-2.5 pr-12 text-left transition-colors",
                                             isActive
                                                 ? "bg-[#1856FF]/10"
                                                 : "hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
@@ -396,7 +624,7 @@ export function DiagramStudio() {
                                             className="size-1.5 shrink-0 rounded-full"
                                             style={{ background: meta.color }}
                                         />
-                                        <p
+                                        <span
                                             className={cn(
                                                 "min-w-0 flex-1 truncate text-xs font-medium",
                                                 isActive
@@ -405,9 +633,16 @@ export function DiagramStudio() {
                                             )}
                                         >
                                             {d.title}
-                                        </p>
+                                        </span>
                                     </button>
-                                    <div className="absolute top-1/2 right-1.5 hidden -translate-y-1/2 items-center gap-0.5 group-hover:flex">
+                                    <div
+                                        className={cn(
+                                            "absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5 transition-opacity",
+                                            isActive
+                                                ? "opacity-100"
+                                                : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                                        )}
+                                    >
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -416,7 +651,7 @@ export function DiagramStudio() {
                                             }}
                                             className="rounded-md bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-1 text-[#141414]/50 hover:text-[#1856FF] dark:text-white/45"
                                             title="Duplicate"
-                                            aria-label="Duplicate diagram"
+                                            aria-label={`Duplicate ${d.title}`}
                                         >
                                             <Copy className="size-3" />
                                         </button>
@@ -428,7 +663,7 @@ export function DiagramStudio() {
                                             }}
                                             className="rounded-md bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] p-1 text-[#141414]/50 hover:text-[#EA2143] dark:text-white/45"
                                             title="Delete"
-                                            aria-label="Delete diagram"
+                                            aria-label={`Delete ${d.title}`}
                                         >
                                             <Trash2 className="size-3" />
                                         </button>
@@ -488,61 +723,140 @@ export function DiagramStudio() {
 
                         {activeDiagram && (
                             <div className="flex shrink-0 items-center gap-1.5">
-                                {renderStatus === "error" && renderError && (
-                                    <span
-                                        className="hidden max-w-24 truncate text-[10px] text-[#EA2143] lg:inline"
-                                        title={renderError}
-                                    >
-                                        Error
-                                    </span>
-                                )}
+                                {activeDiagram.engine !== "visual" &&
+                                    renderStatus === "error" &&
+                                    renderError && (
+                                        <span
+                                            className="hidden max-w-24 truncate text-[10px] text-[#EA2143] lg:inline"
+                                            title={renderError}
+                                        >
+                                            Error
+                                        </span>
+                                    )}
                                 <TemplatesMenu
                                     engine={activeDiagram.engine}
                                     onSelect={handleTemplateSelect}
                                 />
-                                <ExportMenu
-                                    svgContent={svgContent}
-                                    diagramTitle={activeDiagram.title}
-                                    sourceCode={activeDiagram.code}
-                                    engine={activeDiagram.engine}
-                                />
+                                <ExportMenu diagram={activeDiagram} svgContent={svgContent} />
+                                <button
+                                    type="button"
+                                    onClick={() => setIsFullscreen((v) => !v)}
+                                    aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen studio"}
+                                    title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                                    className="rounded-lg p-1.5 text-[#141414]/55 hover:bg-black/5 hover:text-[#1856FF] dark:text-white/55"
+                                >
+                                    {isFullscreen ? (
+                                        <Minimize className="size-4" />
+                                    ) : (
+                                        <Maximize className="size-4" />
+                                    )}
+                                </button>
                             </div>
                         )}
                     </header>
 
-                    <div ref={workspaceRef} className="flex min-h-0 flex-1 overflow-hidden">
+                    <div ref={workspaceRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
                         {activeDiagram ? (
-                            <>
-                                <div
-                                    className="h-full shrink-0 transition-[width] duration-150"
-                                    style={editorWidthStyle}
-                                >
-                                    <DiagramEditor
-                                        value={activeDiagram.code}
-                                        onChange={handleCodeChange}
-                                        engine={activeDiagram.engine}
-                                        defaultCode={defaultCode}
-                                        collapsed={editorCollapsed}
-                                        onCollapsedChange={setEditorCollapsed}
-                                        className="h-full"
+                            activeDiagram.engine === "visual" ? (
+                                <>
+                                    <VisualToolbar
+                                        diagramId={activeDiagram.id}
+                                        doc={visualDoc}
+                                        onCommitDocument={handleVisualCommit}
+                                        onViewportChange={handleViewportChange}
+                                        onFitToScreen={() => fitToScreenRef.current?.()}
                                     />
-                                </div>
-
-                                {!editorCollapsed && (
-                                    <ResizeHandle onResize={handleResize} />
-                                )}
-
-                                <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                                    <DiagramRenderer
-                                        code={activeDiagram.code}
-                                        type={activeDiagram.type}
-                                        engine={activeDiagram.engine}
-                                        onSvgReady={handleSvgReady}
-                                        onRenderStatusChange={handleRenderStatusChange}
-                                        className="h-full"
+                                    <div className="relative flex min-h-0 flex-1 overflow-hidden">
+                                        <ShapeLibrarySidebar
+                                            diagramId={activeDiagram.id}
+                                            doc={visualDoc}
+                                            onCommitDocument={handleVisualCommit}
+                                            collapsed={!shapeLibraryOpen}
+                                            onCollapsedChange={(c) => setShapeLibraryOpen(!c)}
+                                        />
+                                        <VisualCanvas
+                                            diagramId={activeDiagram.id}
+                                            doc={visualDoc}
+                                            onCommitDocument={handleVisualCommit}
+                                            onViewportChange={handleViewportChange}
+                                            onOpenContextMenu={setContextMenuPos}
+                                            onFitToScreenRef={fitToScreenRef}
+                                        />
+                                        <PropertiesPanel
+                                            diagramId={activeDiagram.id}
+                                            doc={visualDoc}
+                                            onCommitDocument={handleVisualCommit}
+                                        />
+                                    </div>
+                                    <CanvasContextMenu
+                                        diagramId={activeDiagram.id}
+                                        doc={visualDoc}
+                                        position={contextMenuPos}
+                                        onClose={() => setContextMenuPos(null)}
+                                        onCommitDocument={handleVisualCommit}
                                     />
+                                    <ImageCropDialog
+                                        open={!!cropNode && !!cropAsset}
+                                        node={cropNode}
+                                        asset={cropAsset}
+                                        onClose={() => setCropNodeId(null)}
+                                        onApplyCrop={(crop) => {
+                                            if (!cropNode) return;
+                                            handleVisualCommit(
+                                                {
+                                                    ...visualDoc,
+                                                    nodes: {
+                                                        ...visualDoc.nodes,
+                                                        [cropNode.id]: {
+                                                            ...cropNode,
+                                                            crop,
+                                                        },
+                                                    },
+                                                },
+                                                true
+                                            );
+                                        }}
+                                    />
+                                </>
+                            ) : (
+                                <div className="flex min-h-0 flex-1 overflow-hidden">
+                                    <div
+                                        className="h-full shrink-0 transition-[width] duration-150"
+                                        style={editorWidthStyle}
+                                    >
+                                        <DiagramEditor
+                                            value={activeDiagram.code}
+                                            onChange={handleCodeChange}
+                                            engine={activeDiagram.engine}
+                                            defaultCode={defaultCode}
+                                            collapsed={editorCollapsed}
+                                            onCollapsedChange={setEditorCollapsed}
+                                            className="h-full"
+                                        />
+                                    </div>
+
+                                    {!editorCollapsed && (
+                                        <ResizeHandle
+                                            onResize={handleResize}
+                                            valueNow={editorWidthPx ?? 420}
+                                            valueMin={MIN_EDITOR_PX}
+                                            valueMax={800}
+                                            label="Resize code editor panel"
+                                        />
+                                    )}
+
+                                    <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                                        <DiagramRenderer
+                                            code={activeDiagram.code}
+                                            type={activeDiagram.type}
+                                            engine={activeDiagram.engine}
+                                            onSvgReady={handleSvgReady}
+                                            onRenderStatusChange={handleRenderStatusChange}
+                                            className="h-full"
+                                        />
+                                    </div>
                                 </div>
-                            </>
+                            )
                         ) : (
                             <div className="flex flex-1 items-center justify-center">
                                 <p className="text-sm text-[#141414]/40 dark:text-white/35">

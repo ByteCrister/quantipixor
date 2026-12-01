@@ -21,29 +21,29 @@ interface EngineSelectorProps {
     className?: string;
 }
 
-const ENGINES: DiagramEngine[] = ["mermaid", "plantuml"];
+const ENGINES: DiagramEngine[] = ["visual", "mermaid", "plantuml"];
 
 export function EngineSelector({ value, onChange, hasCustomCode, className }: EngineSelectorProps) {
     const [pending, setPending] = useState<DiagramEngine | null>(null);
 
     const select = (engine: DiagramEngine) => {
         if (engine === value) return;
-        if (hasCustomCode) {
+        if (hasCustomCode && engine !== "visual" && value !== "visual") {
             setPending(engine);
             return;
         }
-        onChange(engine, true);
+        onChange(engine, engine !== "visual");
     };
 
     return (
         <>
             <div
                 className={cn(
-                    "inline-flex rounded-lg border border-black/8 bg-black/[0.02] p-0.5 dark:border-white/10 dark:bg-white/[0.04]",
+                    "inline-flex shrink-0 rounded-lg border border-black/8 bg-black/[0.02] p-0.5 dark:border-white/10 dark:bg-white/[0.04]",
                     className
                 )}
                 role="radiogroup"
-                aria-label="Diagram engine"
+                aria-label="Diagram mode"
             >
                 {ENGINES.map((engine) => {
                     const meta = ENGINE_META[engine];
@@ -76,7 +76,9 @@ export function EngineSelector({ value, onChange, hasCustomCode, className }: En
             <AlertDialog open={!!pending} onOpenChange={(o) => !o && setPending(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Switch to {pending ? ENGINE_META[pending].label : ""}?</AlertDialogTitle>
+                        <AlertDialogTitle>
+                            Switch to {pending ? ENGINE_META[pending].label : ""}?
+                        </AlertDialogTitle>
                         <AlertDialogDescription>
                             Your current source may not be valid in the other engine. Keep your code
                             and fix syntax manually, or load the default starter template for{" "}

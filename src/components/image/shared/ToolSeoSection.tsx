@@ -86,7 +86,7 @@ export function ToolSeoSection({
   const faqHeadingId = `${idPrefix}-faq-heading`;
 
   return (
-    <div className="mt-16 space-y-14 border-t border-black/8 pt-12 dark:border-white/10 [content-visibility:auto] [contain-intrinsic-size:auto_560px]">
+    <div className="mt-16 space-y-14 border-t border-black/8 pt-12 dark:border-white/10">
       {/* ── Workflow ──────────────────────────────────────────────────── */}
       <section aria-labelledby={workflowHeadingId}>
         <FadeInUp
@@ -121,7 +121,7 @@ export function ToolSeoSection({
           {workflowSteps.map((item) => (
             <StaggerItem as="li" key={item.step} className="list-none">
               <HoverLift y={-3} className="h-full">
-                <Card className="h-full border-black/6 dark:border-white/10">
+                <Card className="h-full border-black/6 transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/35 hover:shadow-[0_10px_28px_-10px_rgba(24,86,255,0.22)] dark:border-white/10 dark:hover:border-[#1856FF]/40">
                   <CardHeader className="pb-2">
                     <span className="font-mono text-xs font-bold tracking-widest text-[#1856FF]">
                       STEP {item.step}
@@ -184,7 +184,7 @@ export function ToolSeoSection({
           {capabilities.map((item) => (
             <StaggerItem as="li" key={item.title} className="list-none">
               <HoverLift y={-3} className="h-full">
-                <Card className="h-full border-black/6 dark:border-white/10">
+                <Card className="h-full border-black/6 transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/35 hover:shadow-[0_10px_28px_-10px_rgba(24,86,255,0.22)] dark:border-white/10 dark:hover:border-[#1856FF]/40">
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between gap-2">
                       <CardTitle className="text-base">{item.title}</CardTitle>
@@ -259,7 +259,7 @@ export function ToolSeoSection({
             const Icon = item.icon;
             return (
               <StaggerItem as="li" key={item.title} className="list-none">
-                <Card className="h-full border-black/6 dark:border-white/10">
+                <Card className="h-full border-black/6 transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/35 hover:shadow-[0_10px_28px_-10px_rgba(24,86,255,0.22)] dark:border-white/10 dark:hover:border-[#1856FF]/40">
                   <CardContent className="flex gap-4 p-5">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1856FF]/10 text-[#1856FF]">
                       <Icon className="size-5" aria-hidden="true" />

@@ -6,7 +6,7 @@ import {
   FileDown,
   Loader2,
   RotateCcw,
-  Sparkles,
+  Shrink,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ export function ActionToolbar({
           </>
         ) : (
           <>
-            <Sparkles className="size-5" aria-hidden />
+            <Shrink className="size-5" aria-hidden />
             Compress all ({pendingCount})
           </>
         )}

@@ -5,9 +5,9 @@ import { motion } from "framer-motion";
 import {
   AlertCircle,
   Archive,
+  Crop,
   ImageIcon,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 
 import { validateImage } from "@/utils/image/shared/validation";
@@ -298,7 +298,7 @@ export default function FaviconGeneratorWorkspace() {
           )}
         </Button>
         <p className="text-center text-xs text-[#141414]/50 dark:text-white/45 sm:text-left">
-          <Sparkles className="mr-1 inline size-3.5 text-[#1856FF]" aria-hidden="true" />
+          <Crop className="mr-1 inline size-3.5 text-[#1856FF]" aria-hidden="true" />
           Square crop + progressive sharpening keep icons sharp at every size.
         </p>
       </div>

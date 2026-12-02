@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
+  ArrowRightLeft,
   Download,
   ImageIcon,
   Loader2,
   RefreshCw,
   Scissors,
-  Sparkles,
   X,
 } from "lucide-react";
 
@@ -619,7 +619,7 @@ export default function ImageConverterWorkspace() {
             <Card className="border-black/6 dark:border-white/10">
               <CardContent className="space-y-4 p-5">
                 <h2 className="flex items-center gap-2 text-lg font-semibold text-[#141414] dark:text-white">
-                  <Sparkles className="size-5 text-[#1856FF]" aria-hidden="true" />
+                  <ArrowRightLeft className="size-5 text-[#1856FF]" aria-hidden="true" />
                   Convert to
                 </h2>
                 <p className="text-xs text-[#141414]/55 dark:text-white/45">

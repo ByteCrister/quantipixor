@@ -13,7 +13,7 @@ import {
   HardDrive,
   Images,
   Loader2,
-  Sparkles,
+  TrendingDown,
 } from "lucide-react";
 
 import {
@@ -419,7 +419,7 @@ export default function BatchCompressorWorkspace() {
           hint="Sum of uploads"
         />
         <StatCard
-          icon={Sparkles}
+          icon={TrendingDown}
           label="Avg after compression"
           value={
             stats.avgCompressed != null ? formatBytes(stats.avgCompressed) : "—"

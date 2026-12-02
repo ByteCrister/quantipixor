@@ -12,41 +12,15 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { cn } from "@/lib/utils";
 
 // ---------------------------------------------------------------------------
-// Hydration-safe reduced-motion subscription
-// Framer Motion's `useReducedMotion()` reads `matchMedia` synchronously on
-// initial client render, which can mismatch SSR when reduced motion is active.
-// `useSyncExternalStore` guarantees `false` during SSR + hydration, then
-// reflects the live media query right after hydration commits.
+// Animations run consistently across the site regardless of OS settings.
+// Kept exported as a constant false helper for backward compatibility.
 // ---------------------------------------------------------------------------
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(callback: () => void): () => void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return () => {};
-  }
-  const mq = window.matchMedia(REDUCED_MOTION_QUERY);
-  mq.addEventListener("change", callback);
-  return () => mq.removeEventListener("change", callback);
-}
-
-function getReducedMotionSnapshot(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return false;
-  }
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
 export function useSafeReducedMotion(): boolean {
-  return useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotionSnapshot,
-    () => false
-  );
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -173,8 +147,7 @@ function isVerticallyInTriggerZone(
  *   off-screen (`"armed"`) and animate smoothly to `"visible"` when
  *   intersecting the viewport.
  * - Elements already in or above the viewport remain `"visible"` with zero
- *   flicker. Under `prefers-reduced-motion: reduce`, wrappers still transition
- *   gently using opacity-only fades without spatial transforms or infinite loops.
+ *   flicker.
  * - Includes scroll, bottom-of-page, resize, hashchange, and focus fallbacks so
  *   content can never get stuck invisible if IntersectionObserver misses it.
  */
@@ -183,7 +156,6 @@ function useSafeInViewReveal(
   viewport: ViewportOptions = { once: true, margin: "0px" }
 ) {
   const [phase, setPhase] = useState<RevealPhase>("ssr");
-  const shouldReduceMotion = useSafeReducedMotion();
 
   const once = viewport.once ?? true;
   const margin = viewport.margin ?? "0px";
@@ -316,13 +288,12 @@ function useSafeInViewReveal(
     }
   };
 
-  return { phase, shouldReduceMotion, revealOnFocus };
+  return { phase, revealOnFocus };
 }
 
 // ---------------------------------------------------------------------------
 // PulseGlow
 // Reusable infinite opacity+scale pulse for decorative ambient glow orbs.
-// Respects prefers-reduced-motion without SSR hydration mismatches.
 // ---------------------------------------------------------------------------
 export interface PulseGlowProps {
   className?: string;
@@ -343,18 +314,6 @@ export function PulseGlow({
   duration = 6,
   delay = 0,
 }: PulseGlowProps) {
-  const shouldReduceMotion = useSafeReducedMotion();
-
-  if (shouldReduceMotion) {
-    return (
-      <div
-        className={className}
-        style={{ opacity: opacityRange[0] }}
-        aria-hidden
-      />
-    );
-  }
-
   return (
     <motion.div
       className={className}
@@ -368,8 +327,7 @@ export function PulseGlow({
 // ---------------------------------------------------------------------------
 // AnimateOnMount
 // Progressive-enhancement fade-up entrance for above-the-fold hero content.
-// Driven by CSS keyframes (`.qx-mount-fade-up` in globals.css) gated inside
-// `@media (prefers-reduced-motion: no-preference)`, so:
+// Driven by CSS keyframes (`.qx-mount-fade-up` in globals.css), so:
 //   - Raw SSR HTML contains zero `opacity: 0` inline styles.
 //   - Content animates seamlessly from frame 1 with no hydration flash.
 //   - Content stays readable even if JavaScript fails or is disabled.
@@ -450,10 +408,7 @@ function ScrollReveal({
   "aria-labelledby": ariaLabelledBy,
 }: ScrollRevealInternalProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const { phase, shouldReduceMotion, revealOnFocus } = useSafeInViewReveal(
-    ref,
-    viewport
-  );
+  const { phase, revealOnFocus } = useSafeInViewReveal(ref, viewport);
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
   const hiddenX = hiddenTransform?.x;
@@ -465,38 +420,22 @@ function ScrollReveal({
   const easeKey = Array.isArray(ease) ? ease.join(",") : String(ease);
 
   const variants: Variants = useMemo(
-    () =>
-      shouldReduceMotion
-        ? {
-            hidden: {
-              opacity: 0,
-              transition: { duration: 0 },
-            },
-            visible: {
-              opacity: 1,
-              transition: {
-                duration: Math.min(duration, 0.35),
-                delay: Math.min(delay, 0.1),
-                ease: "easeOut",
-              },
-            },
-          }
-        : {
-            hidden: {
-              opacity: 0,
-              ...(hiddenX !== undefined ? { x: hiddenX } : {}),
-              ...(hiddenY !== undefined ? { y: hiddenY } : {}),
-              ...(hiddenScale !== undefined ? { scale: hiddenScale } : {}),
-              transition: { duration: 0 },
-            },
-            visible: {
-              opacity: 1,
-              ...(visibleX !== undefined ? { x: visibleX } : {}),
-              ...(visibleY !== undefined ? { y: visibleY } : {}),
-              ...(visibleScale !== undefined ? { scale: visibleScale } : {}),
-              transition: { duration, delay, ease },
-            },
-          },
+    () => ({
+      hidden: {
+        opacity: 0,
+        ...(hiddenX !== undefined ? { x: hiddenX } : {}),
+        ...(hiddenY !== undefined ? { y: hiddenY } : {}),
+        ...(hiddenScale !== undefined ? { scale: hiddenScale } : {}),
+        transition: { duration: 0 },
+      },
+      visible: {
+        opacity: 1,
+        ...(visibleX !== undefined ? { x: visibleX } : {}),
+        ...(visibleY !== undefined ? { y: visibleY } : {}),
+        ...(visibleScale !== undefined ? { scale: visibleScale } : {}),
+        transition: { duration, delay, ease },
+      },
+    }),
     // easeKey captures tuple stability even when callers pass inline arrays
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -506,7 +445,6 @@ function ScrollReveal({
       visibleX,
       visibleY,
       visibleScale,
-      shouldReduceMotion,
       duration,
       delay,
       easeKey,
@@ -639,10 +577,7 @@ export function StaggerContainer({
   "aria-labelledby": ariaLabelledBy,
 }: MotionWrapperProps & { staggerDelay?: number }) {
   const ref = useRef<HTMLDivElement>(null);
-  const { phase, shouldReduceMotion, revealOnFocus } = useSafeInViewReveal(
-    ref,
-    viewport
-  );
+  const { phase, revealOnFocus } = useSafeInViewReveal(ref, viewport);
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
   const containerVariants: Variants = useMemo(
@@ -650,18 +585,13 @@ export function StaggerContainer({
       hidden: { opacity: 0, transition: { duration: 0 } },
       visible: {
         opacity: 1,
-        transition: shouldReduceMotion
-          ? {
-              staggerChildren: Math.min(staggerDelay, 0.04),
-              delayChildren: Math.min(delay, 0.05),
-            }
-          : {
-              staggerChildren: staggerDelay,
-              delayChildren: delay,
-            },
+        transition: {
+          staggerChildren: staggerDelay,
+          delayChildren: delay,
+        },
       },
     }),
-    [shouldReduceMotion, staggerDelay, delay]
+    [staggerDelay, delay]
   );
 
   return (
@@ -699,31 +629,21 @@ export function StaggerItem({
   ease?: Transition["ease"];
   role?: string;
 }) {
-  const shouldReduceMotion = useSafeReducedMotion();
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
   const easeKey = Array.isArray(ease) ? ease.join(",") : String(ease);
 
   const itemVariants: Variants = useMemo(
-    () =>
-      shouldReduceMotion
-        ? {
-            hidden: { opacity: 0, transition: { duration: 0 } },
-            visible: {
-              opacity: 1,
-              transition: { duration: Math.min(duration, 0.28), ease: "easeOut" },
-            },
-          }
-        : {
-            hidden: { opacity: 0, y: yOffset, transition: { duration: 0 } },
-            visible: {
-              opacity: 1,
-              y: 0,
-              transition: { duration, ease },
-            },
-          },
+    () => ({
+      hidden: { opacity: 0, y: yOffset, transition: { duration: 0 } },
+      visible: {
+        opacity: 1,
+        y: 0,
+        transition: { duration, ease },
+      },
+    }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [yOffset, shouldReduceMotion, duration, easeKey]
+    [yOffset, duration, easeKey]
   );
 
   return (
@@ -735,8 +655,7 @@ export function StaggerItem({
 
 // ---------------------------------------------------------------------------
 // HoverCard & HoverLift
-// Preserves Framer Motion spring hover physics around server-rendered children
-// while respecting prefers-reduced-motion without hydration mismatches.
+// Preserves Framer Motion spring hover physics around server-rendered children.
 // ---------------------------------------------------------------------------
 const cardHoverVariants: Variants = {
   rest: { scale: 1, y: 0, boxShadow: "0 1px 3px 0 rgb(0 0 0 / 0.05)" },
@@ -753,14 +672,6 @@ const cardHoverVariants: Variants = {
   },
 };
 
-const reducedCardHoverVariants: Variants = {
-  rest: { boxShadow: "0 1px 3px 0 rgb(0 0 0 / 0.05)" },
-  hover: {
-    boxShadow: "0 20px 48px -18px rgba(24, 86, 255, 0.35)",
-    transition: { duration: 0.2, ease: "easeOut" },
-  },
-};
-
 export function HoverCard({
   children,
   className,
@@ -770,7 +681,6 @@ export function HoverCard({
   className?: string;
   as?: MotionTag;
 }) {
-  const shouldReduceMotion = useSafeReducedMotion();
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
 
   return (
@@ -778,12 +688,8 @@ export function HoverCard({
       initial="rest"
       animate="rest"
       whileHover="hover"
-      variants={shouldReduceMotion ? reducedCardHoverVariants : cardHoverVariants}
-      transition={
-        shouldReduceMotion
-          ? { duration: 0.2, ease: "easeOut" }
-          : { type: "spring", stiffness: 300, damping: 20 }
-      }
+      variants={cardHoverVariants}
+      transition={{ type: "spring", stiffness: 300, damping: 20 }}
       className={className}
     >
       {children}
@@ -810,13 +716,7 @@ export function HoverLift({
   stiffness = 400,
   damping = 20,
 }: HoverLiftProps) {
-  const shouldReduceMotion = useSafeReducedMotion();
   const MotionTag = MOTION_COMPONENTS[as] as typeof motion.div;
-
-  if (shouldReduceMotion) {
-    const StaticTag = as;
-    return <StaticTag className={className}>{children}</StaticTag>;
-  }
 
   return (
     <MotionTag

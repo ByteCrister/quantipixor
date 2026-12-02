@@ -11,6 +11,7 @@ import {
   FaFileAlt,
   FaImage,
   FaExpandArrowsAlt,
+  FaFileArchive,
   FaProjectDiagram,
   FaCode,
   FaUser,
@@ -28,6 +29,14 @@ import { cn } from "@/lib/utils";
 
 // Tool entries mirror src/data/navigation.tsx (navCategories) as the single source of truth.
 const tools = [
+  {
+    icon: FaFileArchive,
+    name: "Document Compressor",
+    description: "PDF · DOCX · PPTX · XLSX",
+    route: "/document-compressor",
+    iconClass: "text-[#1856FF]",
+    accentBg: "bg-[#1856FF]/10 dark:bg-[#1856FF]/20",
+  },
   {
     icon: FaLayerGroup,
     name: "Batch Compressor",
@@ -183,7 +192,7 @@ const ToolsShowcaseSection: React.FC = () => {
                     <span
                       className={cn(
                         "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                        "transition-transform duration-200 motion-safe:group-hover:scale-110",
+                        "transition-transform duration-200 group-hover:scale-110",
                         tool.accentBg
                       )}
                       aria-hidden

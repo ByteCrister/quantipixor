@@ -1,42 +1,72 @@
+import type { Metadata } from "next";
 import JsonViewerPage from "@/components/mock/json-viewer/JsonViewerPage";
-import { Metadata } from "next";
+import {
+  JSON_VIEWER_FAQS,
+  JSON_VIEWER_FEATURE_LIST,
+} from "@/components/mock/json-viewer/jsonViewerSeoContent";
+import { buildToolJsonLd } from "@/utils/image/shared/seoJsonLd";
+
+const PAGE_TITLE = "JSON Viewer & Formatter — Free Online JSON Tree Explorer";
+const PAGE_DESCRIPTION =
+  "Inspect, validate, format, minify, search, diff, and convert JSON data in a fast browser-local workbench. View deeply nested trees, JSONPath queries, CSV/XML exports, and line-accurate syntax errors with zero uploads.";
 
 export const metadata: Metadata = {
-    title: "JSON Viewer",
-    description:
-        "View, explore, and validate JSON data in a clean card-based interface. Paste raw JSON or upload a .json file to visualize nested structures, copy formatted output, and inspect arrays or objects.",
-    openGraph: {
-        title: "JSON Viewer — Free Online JSON Explorer",
-        description:
-            "Paste or upload JSON and see it transformed into an interactive, readable card layout. Perfect for debugging APIs or inspecting data dumps.",
-        images: [
-            {
-                url: "/og-images/og-mock-json-viewer.png", // optional – create if you want a dedicated preview
-                width: 1200,
-                height: 630,
-                alt: "JSON Viewer – browse JSON as expandable cards",
-            },
-        ],
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: "JSON Viewer — Free Online JSON Explorer",
-        description:
-            "Paste or upload JSON and see it transformed into an interactive, readable card layout. Perfect for debugging APIs or inspecting data dumps.",
-        images: ["/og-images/og-mock-json-viewer.png"],
-    },
-    keywords: [
-        "JSON viewer",
-        "JSON editor online",
-        "parse JSON",
-        "JSON formatter",
-        "inspect JSON data",
-        "JSON visualizer",
+  title: PAGE_TITLE,
+  description: PAGE_DESCRIPTION,
+  alternates: { canonical: "/mock/json-viewer" },
+  openGraph: {
+    type: "website",
+    url: "/mock/json-viewer",
+    siteName: "Quantipixor",
+    title: `${PAGE_TITLE} | Quantipixor`,
+    description: PAGE_DESCRIPTION,
+    images: [
+      {
+        url: "/og-images/og-mock-json-viewer.png",
+        width: 1200,
+        height: 630,
+        alt: "Quantipixor JSON Viewer — Interactive Tree Explorer, Formatter, Diff & Converter",
+      },
     ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${PAGE_TITLE} | Quantipixor`,
+    description: PAGE_DESCRIPTION,
+    images: ["/og-images/og-mock-json-viewer.png"],
+  },
+  keywords: [
+    "JSON viewer",
+    "JSON formatter",
+    "JSON tree viewer",
+    "JSON validator online",
+    "JSON diff compare",
+    "JSONPath evaluator",
+    "JSON to CSV converter",
+    "JSON to XML converter",
+    "JSON schema validator",
+  ],
 };
 
-const Page = () => {
-    return <JsonViewerPage />;
-};
+export default function Page() {
+  const jsonLd = buildToolJsonLd({
+    name: "Quantipixor JSON Viewer & Formatter",
+    path: "/mock/json-viewer",
+    description: PAGE_DESCRIPTION,
+    applicationCategory: "DeveloperApplication",
+    image: "/og-images/og-mock-json-viewer.png",
+    parentBreadcrumb: { name: "Mock & Dev Tools", path: "/#tools" },
+    featureList: JSON_VIEWER_FEATURE_LIST,
+    faqs: JSON_VIEWER_FAQS,
+  });
 
-export default Page;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <JsonViewerPage />
+    </>
+  );
+}

@@ -3,7 +3,7 @@
 // MotionUiWrappers provide hydration-safe scroll reveal, stagger, and hover physics.
 
 import React from "react";
-import { Sparkles } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import {
   FaLayerGroup,
   FaExchangeAlt,
@@ -183,14 +183,14 @@ const FeaturesSection: React.FC = () => {
                           feature.accent,
                           "ring-1",
                           feature.ring,
-                          "motion-safe:group-hover:scale-105 group-hover:shadow-md group-hover:ring-2"
+                          "group-hover:scale-105 group-hover:shadow-md group-hover:ring-2"
                         )}
                       >
                         <Icon
                           className={cn(
                             "h-7 w-7 transition-transform duration-200 ease-out",
                             feature.iconClass,
-                            "motion-safe:group-hover:scale-105"
+                            "group-hover:scale-105"
                           )}
                           aria-hidden
                         />
@@ -231,7 +231,7 @@ const FeaturesSection: React.FC = () => {
               className="relative flex flex-col items-center gap-3 rounded-full border border-[#1856FF]/25 bg-[color-mix(in_srgb,var(--surface)_82%,transparent)] px-6 py-4 text-center shadow-[0_12px_40px_-18px_rgba(24,86,255,0.35)] backdrop-blur-xl transition-[border-color,box-shadow] duration-200 hover:border-[#1856FF]/40 hover:shadow-[0_20px_40px_-18px_rgba(24,86,255,0.45)] dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] sm:flex-row sm:text-left"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1856FF]/12 text-[#1856FF] transition-all duration-200 dark:bg-[#1856FF]/25 dark:text-[#a5c4ff]">
-                <Sparkles className="h-5 w-5" aria-hidden />
+                <ShieldCheck className="h-5 w-5" aria-hidden />
               </span>
               <p className="text-sm font-medium leading-relaxed text-[#141414]/80 dark:text-white/75 md:text-base">
                 Unlike scattered tools, Quantipixor gives you{" "}

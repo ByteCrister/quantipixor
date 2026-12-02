@@ -2,9 +2,16 @@ import { createDiagramId } from "./id";
 import { getNodeAABB } from "./geometry/math";
 import type {
     DiagramConnector,
+    DiagramImageAsset,
     DiagramNode,
     VisualDiagramDocument,
 } from "./visualTypes";
+
+export interface ClipboardSlice {
+    nodes: DiagramNode[];
+    connectors: DiagramConnector[];
+    assets: Record<string, DiagramImageAsset>;
+}
 
 export type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
 export type DistributeAxis = "horizontal" | "vertical";
@@ -368,4 +375,108 @@ export function expandSelectionWithGroups(
         }
     }
     return Array.from(expanded);
+}
+
+export function createClipboardFromSelection(
+    doc: VisualDiagramDocument,
+    nodeIds: string[]
+): ClipboardSlice | null {
+    const nodes = nodeIds.map((id) => doc.nodes[id]).filter(Boolean);
+    if (nodes.length === 0) return null;
+    const idSet = new Set(nodes.map((n) => n.id));
+    const connectors = doc.connectorOrder
+        .map((cid) => doc.connectors[cid])
+        .filter(
+            (c) =>
+                !!c &&
+                !!c.source.nodeId &&
+                !!c.target.nodeId &&
+                idSet.has(c.source.nodeId) &&
+                idSet.has(c.target.nodeId)
+        );
+    const assets: Record<string, DiagramImageAsset> = {};
+    for (const n of nodes) {
+        if (n.kind === "image" && doc.assets[n.assetId]) {
+            assets[n.assetId] = doc.assets[n.assetId];
+        }
+    }
+    return { nodes, connectors, assets };
+}
+
+export function pasteClipboardIntoDocument(
+    doc: VisualDiagramDocument,
+    clipboard: ClipboardSlice,
+    offset = 28
+): { doc: VisualDiagramDocument; newNodeIds: string[]; newConnectorIds: string[] } {
+    if (clipboard.nodes.length === 0) {
+        return { doc, newNodeIds: [], newConnectorIds: [] };
+    }
+    const nextNodes = { ...doc.nodes };
+    const nextNodeOrder = [...doc.nodeOrder];
+    const idMap = new Map<string, string>();
+    const newNodeIds: string[] = [];
+
+    for (const n of clipboard.nodes) {
+        const newId = createDiagramId("node");
+        idMap.set(n.id, newId);
+        nextNodes[newId] = {
+            ...n,
+            id: newId,
+            x: n.x + offset,
+            y: n.y + offset,
+            groupId: undefined,
+            locked: false,
+            style: { ...n.style },
+            text: n.text ? { ...n.text } : undefined,
+            ...(n.kind === "image" && n.crop ? { crop: { ...n.crop } } : {}),
+        } as DiagramNode;
+        nextNodeOrder.push(newId);
+        newNodeIds.push(newId);
+    }
+
+    const nextConnectors = { ...doc.connectors };
+    const nextConnOrder = [...doc.connectorOrder];
+    const newConnectorIds: string[] = [];
+
+    for (const c of clipboard.connectors) {
+        const sId = c.source.nodeId ? idMap.get(c.source.nodeId) : undefined;
+        const tId = c.target.nodeId ? idMap.get(c.target.nodeId) : undefined;
+        if (!sId || !tId) continue;
+        const cid = createDiagramId("conn");
+        nextConnectors[cid] = {
+            ...c,
+            id: cid,
+            source: { ...c.source, nodeId: sId },
+            target: { ...c.target, nodeId: tId },
+            waypoints: c.waypoints.map((p) => ({ x: p.x + offset, y: p.y + offset })),
+            style: { ...c.style },
+            label: c.label ? { ...c.label } : undefined,
+        };
+        nextConnOrder.push(cid);
+        newConnectorIds.push(cid);
+    }
+
+    return {
+        doc: {
+            ...doc,
+            assets: { ...doc.assets, ...clipboard.assets },
+            nodes: nextNodes,
+            nodeOrder: nextNodeOrder,
+            connectors: nextConnectors,
+            connectorOrder: nextConnOrder,
+        },
+        newNodeIds,
+        newConnectorIds,
+    };
+}
+
+export function hasMutableSelection(
+    doc: VisualDiagramDocument,
+    nodeIds: string[],
+    connectorIds: string[]
+): boolean {
+    return (
+        nodeIds.some((id) => doc.nodes[id] && !doc.nodes[id].locked) ||
+        connectorIds.some((id) => doc.connectors[id] && !doc.connectors[id].locked)
+    );
 }

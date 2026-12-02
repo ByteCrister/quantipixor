@@ -4,7 +4,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Layers, PanelsTopLeft, Sparkles } from "lucide-react";
+import { ArrowRight, Cpu, Layers, PanelsTopLeft, Zap } from "lucide-react";
 
 import { AnimateOnMount, PulseGlow } from "@/components/global/MotionUiWrappers";
 import { Badge } from "@/components/ui/badge";
@@ -75,7 +75,7 @@ const HeroSection: React.FC = () => {
         {/* Tagline pill */}
         <AnimateOnMount index={1} className="mt-6 flex justify-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#1856FF]/25 bg-[#1856FF]/8 px-4 py-1.5 text-xs font-medium text-[#1856FF] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.35)] backdrop-blur-md dark:text-[#a5c4ff]">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            <Cpu className="h-3.5 w-3.5" aria-hidden />
             Image Tools · Developer Utilities · AI-Powered
           </span>
         </AnimateOnMount>
@@ -113,7 +113,7 @@ const HeroSection: React.FC = () => {
         <AnimateOnMount index={3.5} className="mt-4 flex justify-center">
           <div className="inline-flex items-center gap-2 rounded-full bg-[#1856FF]/10 px-5 py-2 text-base font-medium text-[#1856FF] backdrop-blur-sm dark:bg-[#1856FF]/20 dark:text-[#a5c4ff]">
             <span className="inline-flex items-center gap-1 text-[#141414]/60 dark:text-white/50">
-              <Sparkles className="h-4 w-4" aria-hidden />
+              <Zap className="h-4 w-4" aria-hidden />
               It&apos;s
             </span>
             <HeroTypewriter sequence={typewriterSequence} className="font-semibold">

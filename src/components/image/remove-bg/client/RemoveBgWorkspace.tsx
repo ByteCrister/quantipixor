@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   Cloud,
   Cpu,
+  Eraser,
   Image as ImageIcon,
   Loader2,
   RotateCcw,
   Scissors,
-  Sparkles,
   Upload,
   XCircle,
 } from "lucide-react";
@@ -54,8 +54,6 @@ const ACCEPT_FORMATS = [
 ] as const;
 
 export default function RemoveBgWorkspace() {
-  const prefersReducedMotion = useReducedMotion();
-
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [workingFile, setWorkingFile] = useState<File | null>(null);
   const [workingUrl, setWorkingUrl] = useState<string>("");
@@ -440,7 +438,7 @@ export default function RemoveBgWorkspace() {
                     </>
                   ) : (
                     <>
-                      <Sparkles className="size-4" aria-hidden="true" />
+                      <Eraser className="size-4" aria-hidden="true" />
                       Remove background
                     </>
                   )}
@@ -489,9 +487,9 @@ export default function RemoveBgWorkspace() {
         {resultBlob && resultUrl && workingFile && (
           <motion.div
             key={`${workingFile.name}-${resultBlob.size}-${engineLabel}`}
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
+            exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           >
             <BgResultPreview

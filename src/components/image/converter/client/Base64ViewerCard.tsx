@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCopy, Sparkles } from "lucide-react";
+import { Binary, ClipboardCopy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -101,7 +101,7 @@ export function Base64ViewerCard({
               size="sm"
               onClick={onGenerate}
             >
-              <Sparkles className="size-4" aria-hidden="true" />
+              <Binary className="size-4" aria-hidden="true" />
               Generate Base64
             </Button>
           )}

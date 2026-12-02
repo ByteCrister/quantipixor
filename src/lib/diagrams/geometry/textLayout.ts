@@ -26,6 +26,25 @@ export function measureTextLineWidth(
     return ctx.measureText(text).width;
 }
 
+export function measureConnectorLabelSize(label: {
+    content: string;
+    fontSize: number;
+    fontFamily: string;
+    fontWeight: FontWeightValue;
+}): { width: number; height: number } {
+    const measured = measureTextLineWidth(
+        label.content,
+        label.fontSize,
+        label.fontFamily,
+        label.fontWeight,
+        "normal"
+    );
+    return {
+        width: Math.max(32, Math.ceil(measured + 18)),
+        height: label.fontSize + 10,
+    };
+}
+
 export interface TextLayoutResult {
     lines: string[];
     lineHeightPx: number;

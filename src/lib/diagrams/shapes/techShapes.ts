@@ -41,7 +41,10 @@ function techCardBase(
     badgeShape: "circle" | "rounded" | "hex" = "rounded"
 ): VectorPrimitive[] {
     const corner = Math.min(r, w / 4, h / 4);
-    const iconSize = Math.max(26, Math.min(w * 0.44, h * 0.48));
+    const iconSize = Math.min(w * 0.44, h * 0.48);
+    const barH = Math.min(5, Math.max(2.5, h * 0.05));
+    const insetX = Math.max(corner * 0.45, 4);
+    const barW = Math.max(8, w - insetX * 2);
     const bx = (w - iconSize) / 2;
     const by = h * 0.35 - iconSize / 2;
     const base: VectorPrimitive[] = [
@@ -58,11 +61,11 @@ function techCardBase(
         },
         {
             kind: "rect",
-            x: 0,
-            y: 0,
-            width: w,
-            height: Math.min(5, h * 0.08),
-            rx: 2,
+            x: +insetX.toFixed(2),
+            y: 1.5,
+            width: +barW.toFixed(2),
+            height: +barH.toFixed(2),
+            rx: +(barH / 2).toFixed(2),
             fill: "accent",
             stroke: "none",
         },
@@ -182,11 +185,12 @@ export const TECH_SHAPES: ShapeDefinition[] = [
         defaultAccent: "#1856FF",
         ports: CARDINAL_PORTS,
         buildGeometry: (w, h, opts) => {
-            const r = Math.min(opts?.cornerRadius ?? 10, 16);
-            const barH = Math.max(18, h * 0.2);
+            const r = Math.min(opts?.cornerRadius ?? 10, 16, w / 4, h / 4);
+            const barH = Math.max(12, h * 0.2);
+            const headerPath = `M 0 ${barH.toFixed(2)} L 0 ${r.toFixed(2)} Q 0 0 ${r.toFixed(2)} 0 L ${(w - r).toFixed(2)} 0 Q ${w} 0 ${w} ${r.toFixed(2)} L ${w} ${barH.toFixed(2)} Z`;
             return [
                 { kind: "rect", x: 0, y: 0, width: w, height: h, rx: r, ry: r, fill: "fill", stroke: "stroke" },
-                { kind: "rect", x: 0, y: 0, width: w, height: barH, rx: r, ry: r, fill: "accent-soft", stroke: "none" },
+                { kind: "path", d: headerPath, fill: "accent-soft", stroke: "none" },
                 { kind: "line", x1: 0, y1: barH, x2: w, y2: barH, stroke: "stroke", strokeWidthScale: 0.75 },
                 { kind: "circle", cx: 12, cy: barH / 2, r: 2.5, fill: "accent", stroke: "none" },
                 { kind: "circle", cx: 21, cy: barH / 2, r: 2.5, fill: "stroke", stroke: "none", fillOpacity: 0.45 },
@@ -462,7 +466,7 @@ export const TECH_SHAPES: ShapeDefinition[] = [
         ports: CARDINAL_PORTS,
         buildGeometry: (w, h) => [
             ...techCardBase(w, h),
-            ...placeIcon24(w, h, (x, y) => [
+            ...placeIcon24(w, h, (x, y, s) => [
                 {
                     kind: "path",
                     d: `M ${x(12)} ${y(3.5)} L ${x(19)} ${y(6.5)} L ${x(19)} ${y(11.5)} C ${x(19)} ${y(16)}, ${x(15.8)} ${y(19.2)}, ${x(12)} ${y(20.5)} C ${x(8.2)} ${y(19.2)}, ${x(5)} ${y(16)}, ${x(5)} ${y(11.5)} L ${x(5)} ${y(6.5)} Z`,
@@ -473,7 +477,7 @@ export const TECH_SHAPES: ShapeDefinition[] = [
                 { kind: "rect", x: x(9), y: y(11), width: +(x(15) - x(9)).toFixed(2), height: +(y(15.8) - y(11)).toFixed(2), rx: 1.5, fill: "accent", stroke: "none" },
                 {
                     kind: "path",
-                    d: `M ${x(10.2)} ${y(11)} L ${x(10.2)} ${y(9.3)} A 2 2 0 0 1 ${x(13.8)} ${y(9.3)} L ${x(13.8)} ${y(11)}`,
+                    d: `M ${x(10.2)} ${y(11)} L ${x(10.2)} ${y(9.3)} A ${s(1.8)} ${s(1.8)} 0 0 1 ${x(13.8)} ${y(9.3)} L ${x(13.8)} ${y(11)}`,
                     fill: "none",
                     stroke: "accent",
                     strokeWidthScale: 0.9,
@@ -917,10 +921,10 @@ export const TECH_SHAPES: ShapeDefinition[] = [
         ports: CARDINAL_PORTS,
         buildGeometry: (w, h) => [
             ...techCardBase(w, h),
-            ...placeIcon24(w, h, (x, y) => [
+            ...placeIcon24(w, h, (x, y, s) => [
                 {
                     kind: "path",
-                    d: `M ${x(5)} ${y(19)} L ${x(5)} ${y(10)} A 7 7 0 0 1 ${x(19)} ${y(10)} L ${x(19)} ${y(19)}`,
+                    d: `M ${x(5)} ${y(19)} L ${x(5)} ${y(10)} A ${s(7)} ${s(7)} 0 0 1 ${x(19)} ${y(10)} L ${x(19)} ${y(19)}`,
                     fill: "none",
                     stroke: "accent",
                     strokeWidthScale: 1.15,

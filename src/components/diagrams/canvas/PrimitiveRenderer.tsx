@@ -1,7 +1,11 @@
 import React from "react";
 import type { NodeStyle } from "@/lib/diagrams/visualTypes";
 import type { VectorPrimitive } from "@/lib/diagrams/shapes/types";
-import { getStrokeDasharray, resolveColorRole } from "@/lib/diagrams/shapes/styleUtils";
+import {
+    getStrokeDasharray,
+    resolveColorRole,
+    resolvePrimitiveStroke,
+} from "@/lib/diagrams/shapes/styleUtils";
 
 export { getStrokeDasharray, resolveColorRole };
 
@@ -14,21 +18,11 @@ export const PrimitiveRenderer = React.memo(function PrimitiveRenderer({
     primitives,
     style,
 }: PrimitiveRendererProps) {
-    const baseStrokeW = style.strokeStyle === "none" ? 0 : style.strokeWidth;
-
     return (
         <>
             {primitives.map((p, idx) => {
                 const fillRes = resolveColorRole(p.fill ?? "none", style, "none");
-                const strokeRes = resolveColorRole(p.stroke ?? "none", style, "none");
-                const sw =
-                    strokeRes.color === "none"
-                        ? 0
-                        : Math.max(0.75, baseStrokeW * (p.strokeWidthScale ?? 1));
-                const dash =
-                    strokeRes.color === "none"
-                        ? undefined
-                        : getStrokeDasharray(style.strokeStyle, sw, p.strokeDasharray);
+                const strokeRes = resolvePrimitiveStroke(p, style);
 
                 const fillOpacity =
                     p.fillOpacity !== undefined
@@ -41,8 +35,8 @@ export const PrimitiveRenderer = React.memo(function PrimitiveRenderer({
                     fill: fillRes.color,
                     fillOpacity,
                     stroke: strokeRes.color,
-                    strokeWidth: sw,
-                    strokeDasharray: dash,
+                    strokeWidth: strokeRes.strokeWidth,
+                    strokeDasharray: strokeRes.dash,
                     strokeOpacity: strokeRes.opacity,
                 };
 
@@ -101,8 +95,8 @@ export const PrimitiveRenderer = React.memo(function PrimitiveRenderer({
                                 x2={p.x2}
                                 y2={p.y2}
                                 stroke={strokeRes.color}
-                                strokeWidth={sw}
-                                strokeDasharray={dash}
+                                strokeWidth={strokeRes.strokeWidth}
+                                strokeDasharray={strokeRes.dash}
                                 strokeLinecap={p.strokeLinecap ?? "round"}
                                 strokeOpacity={strokeRes.opacity}
                             />

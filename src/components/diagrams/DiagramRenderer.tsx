@@ -276,8 +276,6 @@ export function DiagramRenderer({
                 setSvgContent(svg);
                 onSvgReadyRef.current?.(svg);
                 setRenderState("success", null);
-                userPanned.current = false;
-                lastCenteredSvg.current = "";
             } catch (e) {
                 if (generation !== renderGeneration.current) return;
                 if (e instanceof Error && e.name === "AbortError") {
@@ -351,7 +349,11 @@ export function DiagramRenderer({
         if (!contentRef.current) return;
         const observer = new ResizeObserver((entries) => {
             const rect = entries[0].contentRect;
-            setContentSize({ width: rect.width, height: rect.height });
+            setContentSize((prev) =>
+                Math.abs(prev.width - rect.width) > 1 || Math.abs(prev.height - rect.height) > 1
+                    ? { width: rect.width, height: rect.height }
+                    : prev
+            );
         });
         observer.observe(contentRef.current);
         return () => observer.disconnect();
@@ -415,8 +417,19 @@ export function DiagramRenderer({
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            const tag = (document.activeElement as HTMLElement)?.tagName;
-            if (tag === "TEXTAREA" || tag === "INPUT") return;
+            const active = document.activeElement as HTMLElement | null;
+            const tag = active?.tagName;
+            if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+            if (document.querySelector('[role="dialog"], [role="alertdialog"], [data-diagram-dropdown-portal]')) {
+                return;
+            }
+            if (active && active !== document.body && !active.closest("[data-diagram-studio-root]")) {
+                return;
+            }
+            if (e.key === "Escape" && showShortcuts) {
+                setShowShortcuts(false);
+                return;
+            }
             if (!(e.ctrlKey || e.metaKey)) return;
             if (e.key === "=" || e.key === "+") {
                 e.preventDefault();
@@ -434,11 +447,12 @@ export function DiagramRenderer({
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [handleFit, resetZoom, snapToLevel]);
+    }, [handleFit, resetZoom, showShortcuts, snapToLevel]);
 
-    const onMouseDown = useCallback((e: React.MouseEvent) => {
+    const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
         if (e.button === 0 || e.button === 1) {
             e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
             setIsPanning(true);
             userPanned.current = true;
             panStart.current = {
@@ -450,8 +464,8 @@ export function DiagramRenderer({
         }
     }, []);
 
-    const onMouseMove = useCallback(
-        (e: React.MouseEvent) => {
+    const onPointerMove = useCallback(
+        (e: React.PointerEvent<HTMLDivElement>) => {
             if (!isPanning || !panStart.current) return;
             const start = panStart.current;
             setViewport((prev) => ({
@@ -463,7 +477,7 @@ export function DiagramRenderer({
         [isPanning]
     );
 
-    const onMouseUp = useCallback(() => {
+    const onPointerUp = useCallback(() => {
         setIsPanning(false);
         panStart.current = null;
     }, []);
@@ -490,8 +504,8 @@ export function DiagramRenderer({
             <div data-lenis-prevent className={cn("flex h-full min-w-0 flex-col select-none", className)}>
                 <div
                     className={cn(
-                        "z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2",
-                        "border-black/6 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] backdrop-blur-md",
+                        "z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2",
+                        "border-black/6 bg-[var(--surface)]",
                         "dark:border-white/8"
                     )}
                 >
@@ -546,8 +560,9 @@ export function DiagramRenderer({
                         <button
                             type="button"
                             onClick={resetZoom}
+                            aria-label="Reset zoom to 100%"
                             title="Reset zoom (Ctrl+1)"
-                            className="min-w-14 rounded-lg border border-black/8 bg-black/[0.02] px-2 py-1 text-center font-mono text-xs text-[#141414]/70 transition-colors hover:border-[#1856FF]/30 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:border-white/10 dark:text-white/65 dark:hover:text-[#7ab0ff]"
+                            className="min-w-14 rounded-lg border border-black/8 bg-black/[0.02] px-2 py-1 text-center font-mono text-xs text-[#141414]/75 transition-colors hover:border-[#1856FF]/30 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:border-white/10 dark:text-white/75 dark:hover:text-[#7ab0ff]"
                         >
                             {Math.round(viewport.zoom * 100)}%
                         </button>
@@ -574,15 +589,16 @@ export function DiagramRenderer({
                 <div
                     ref={canvasRef}
                     tabIndex={0}
+                    aria-label="Diagram preview canvas"
                     className={cn(
-                        "relative flex-1 overflow-hidden outline-none",
+                        "relative flex-1 touch-none overflow-hidden outline-none",
                         "bg-[#f8fafd] dark:bg-[#0c0b10]",
                         isPanning ? "cursor-grabbing" : "cursor-grab"
                     )}
-                    onMouseDown={onMouseDown}
-                    onMouseMove={onMouseMove}
-                    onMouseUp={onMouseUp}
-                    onMouseLeave={onMouseUp}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={onPointerUp}
                 >
                     <div
                         className="pointer-events-none absolute inset-0 opacity-60 dark:opacity-40"
@@ -595,10 +611,10 @@ export function DiagramRenderer({
                     />
 
                     {status === "rendering" && !svgContent && (
-                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--surface)_40%,transparent)] backdrop-blur-[2px]">
+                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]">
                             <div className="flex flex-col items-center gap-2">
                                 <Loader2 className="size-7 animate-spin text-[#1856FF]" />
-                                <span className="text-sm text-[#141414]/55 dark:text-white/50">
+                                <span className="text-sm text-[#141414]/65 dark:text-white/65">
                                     Rendering…
                                 </span>
                             </div>
@@ -663,13 +679,13 @@ function CodeMinimap({ svgContent, zoom }: { svgContent: string; zoom: number })
     return (
         <div
             className={cn(
-                "pointer-events-none absolute bottom-4 right-3 overflow-hidden rounded-xl border shadow-lg",
-                "border-black/10 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-md",
-                "dark:border-white/10"
+                "pointer-events-none absolute bottom-4 right-3 hidden overflow-hidden rounded-xl border shadow-lg sm:block",
+                "border-black/10 bg-[var(--surface)]",
+                "dark:border-white/12"
             )}
             style={{ width: 148, height: 96 }}
         >
-            <div className="border-b border-black/6 px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-[#141414]/40 dark:border-white/8 dark:text-white/40">
+            <div className="border-b border-black/6 px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-[#141414]/55 dark:border-white/8 dark:text-white/55">
                 Preview
             </div>
             <div className="flex items-center justify-center overflow-hidden p-1.5" style={{ height: 70 }}>
@@ -683,7 +699,7 @@ function CodeMinimap({ svgContent, zoom }: { svgContent: string; zoom: number })
                     />
                 )}
             </div>
-            <div className="absolute bottom-1 right-2 font-mono text-[9px] text-[#141414]/45 dark:text-white/45">
+            <div className="absolute bottom-1 right-2 font-mono text-[9px] text-[#141414]/60 dark:text-white/60">
                 {Math.round(zoom * 100)}%
             </div>
         </div>
@@ -701,21 +717,23 @@ function ShortcutsPanel({ onClose }: { onClose: () => void }) {
     ];
     return (
         <div
+            role="region"
+            aria-label="Canvas shortcuts"
             className={cn(
                 "absolute right-3 top-3 z-30 min-w-52 overflow-hidden rounded-xl border shadow-xl",
-                "border-black/10 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] backdrop-blur-xl",
-                "dark:border-white/10"
+                "border-black/10 bg-[var(--surface)]",
+                "dark:border-white/12"
             )}
         >
             <div className="flex items-center justify-between border-b border-black/6 px-3 py-2 dark:border-white/8">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#141414]/50 dark:text-white/45">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#141414]/60 dark:text-white/60">
                     Canvas shortcuts
                 </span>
                 <button
                     type="button"
                     onClick={onClose}
                     aria-label="Close shortcuts"
-                    className="rounded px-1.5 text-xs text-[#141414]/40 hover:bg-black/4 dark:text-white/40 dark:hover:bg-white/6"
+                    className="rounded px-1.5 text-xs text-[#141414]/60 hover:bg-black/5 dark:text-white/60 dark:hover:bg-white/10"
                 >
                     ✕
                 </button>
@@ -723,8 +741,8 @@ function ShortcutsPanel({ onClose }: { onClose: () => void }) {
             <div className="space-y-1.5 p-3">
                 {shortcuts.map(({ keys, desc }) => (
                     <div key={keys} className="flex items-center justify-between gap-4">
-                        <span className="text-xs text-[#141414]/65 dark:text-white/60">{desc}</span>
-                        <kbd className="whitespace-nowrap rounded border border-black/8 bg-black/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-[#141414]/50 dark:border-white/10 dark:bg-white/[0.04] dark:text-white/45">
+                        <span className="text-xs text-[#141414]/75 dark:text-white/75">{desc}</span>
+                        <kbd className="whitespace-nowrap rounded border border-black/10 bg-black/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-[#141414]/65 dark:border-white/12 dark:bg-white/[0.06] dark:text-white/65">
                             {keys}
                         </kbd>
                     </div>

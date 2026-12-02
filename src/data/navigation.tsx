@@ -8,6 +8,7 @@ import {
     FileText,
     Maximize2,
     Layers,
+    FileArchive,
     FlaskConical,
     UserRound,
     Braces,
@@ -39,7 +40,13 @@ export const navCategories: NavCategory[] = [
         icon: <Layers className="h-4 w-4" />,
         items: [
             {
-                label: "Diagrams",                      // new item
+                label: "Document Compressor",
+                icon: <FileArchive className="h-4 w-4" />,
+                route: "/document-compressor",
+                description: "Compress PDF, DOCX, PPTX & XLSX",
+            },
+            {
+                label: "Diagrams",                      
                 icon: <PanelsTopLeft className="h-4 w-4" />,
                 route: "/diagrams",
                 description: "Create various diagrams",

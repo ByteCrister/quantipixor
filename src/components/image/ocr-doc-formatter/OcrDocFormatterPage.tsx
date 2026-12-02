@@ -1,4 +1,4 @@
-import { FileText, Languages, Lock, Sparkles } from "lucide-react";
+import { FileText, Languages, Lock, ScanLine } from "lucide-react";
 import { ToolPageHeader } from "@/components/image/shared/ToolPageHeader";
 import { ToolSeoSection } from "@/components/image/shared/ToolSeoSection";
 import OcrFormatterWorkspace from "./client/OcrFormatterWorkspace";
@@ -31,7 +31,7 @@ const GUARANTEES = [
       "Recognize receipts, IDs, contracts, and study notes directly in your browser using cached WebAssembly language packs.",
   },
   {
-    icon: Sparkles,
+    icon: ScanLine,
     title: "Scan cleanup & ±8° deskew",
     description:
       "Automatic EXIF orientation, 1st–99th percentile contrast normalization, unsharp clarity boost, and tilt alignment.",

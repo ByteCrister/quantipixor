@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   Cloud,
   Cpu,
   Loader2,
+  ScanLine,
   ScanText,
   SlidersHorizontal,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -57,8 +57,6 @@ const OCR_ACCEPT_FORMATS = [
 ] as const;
 
 export default function OcrFormatterWorkspace() {
-  const prefersReducedMotion = useReducedMotion();
-
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [dimensions, setDimensions] = useState<ImageDimensions | null>(null);
@@ -415,7 +413,7 @@ export default function OcrFormatterWorkspace() {
             {engine === "local" && (
               <div className="space-y-2 rounded-xl border border-black/8 bg-black/[0.025] p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-[#141414] dark:text-white">
-                  <Sparkles className="size-3.5 text-[#07CA6B]" aria-hidden="true" />
+                  <ScanLine className="size-3.5 text-[#07CA6B]" aria-hidden="true" />
                   Scan cleanup (recommended)
                 </p>
 
@@ -532,9 +530,9 @@ export default function OcrFormatterWorkspace() {
         {output && file && (
           <motion.div
             key={`${file.name}-${output.engineLabel}-${output.plainText.length}`}
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
+            exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           >
             <OutputPanel

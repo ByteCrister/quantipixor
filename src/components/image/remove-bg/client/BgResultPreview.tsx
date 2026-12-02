@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Eye, Layers, Sparkles } from "lucide-react";
+import { Download, Eye, Layers, Scissors } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -66,7 +66,7 @@ export default function BgResultPreview({
       <CardHeader className="flex flex-col gap-3 border-b border-black/8 pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
         <div className="space-y-1">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base font-semibold">
-            <Sparkles className="size-4 text-[#07CA6B]" aria-hidden="true" />
+            <Scissors className="size-4 text-[#07CA6B]" aria-hidden="true" />
             Cutout result
             <Badge variant="success" className="font-mono text-[10px]">
               {engineLabel}

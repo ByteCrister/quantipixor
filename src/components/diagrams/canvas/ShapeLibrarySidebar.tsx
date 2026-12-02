@@ -18,6 +18,7 @@ import {
     type ShapeDefinition,
 } from "@/lib/diagrams/shapes/registry";
 import type { NodeStyle, ShapeCategory, ShapeId, VisualDiagramDocument } from "@/types/diagram.types";
+import { useDiagramStore } from "@/store/diagramStore";
 import { useVisualEditorStore } from "@/store/visualEditorStore";
 import { createImageNode, createShapeNode, createTextNode } from "@/lib/diagrams/documentFactory";
 import { ingestImageFileAsAsset } from "@/lib/diagrams/imageAssets";
@@ -55,14 +56,41 @@ const ShapeThumb = React.memo(function ShapeThumb({ def }: { def: ShapeDefinitio
         }),
         [def]
     );
-    const primitives = useMemo(() => def.buildGeometry(48, 36), [def]);
+    const { primitives, tx, ty } = useMemo(() => {
+        const natW = Math.max(1, def.defaultSize.width);
+        const natH = Math.max(1, def.defaultSize.height);
+        const scale = Math.min(44 / natW, 32 / natH);
+        const tw = Math.max(20, Math.round(natW * scale));
+        const th = Math.max(18, Math.round(natH * scale));
+        return {
+            primitives: def.buildGeometry(tw, th),
+            tx: (48 - tw) / 2,
+            ty: (36 - th) / 2,
+        };
+    }, [def]);
 
     return (
         <svg viewBox="-2 -2 52 40" className="h-9 w-12 shrink-0 overflow-visible" aria-hidden>
-            <PrimitiveRenderer primitives={primitives} style={style} />
+            <g transform={`translate(${tx}, ${ty})`}>
+                <PrimitiveRenderer primitives={primitives} style={style} />
+            </g>
         </svg>
     );
 });
+
+function getVisibleCanvasCenterWorld(doc: VisualDiagramDocument) {
+    const svgEl =
+        typeof document !== "undefined"
+            ? document.querySelector('[data-diagram-studio-root] svg[role="application"]')
+            : null;
+    const rect = svgEl?.getBoundingClientRect();
+    const cx = rect ? rect.width / 2 : 240;
+    const cy = rect ? rect.height / 2 : 180;
+    return {
+        x: (cx - doc.viewport.x) / doc.viewport.zoom,
+        y: (cy - doc.viewport.y) / doc.viewport.zoom,
+    };
+}
 
 export function ShapeLibrarySidebar({
     diagramId,
@@ -76,6 +104,7 @@ export function ShapeLibrarySidebar({
     const activeCategory = useVisualEditorStore((s) => s.activeShapeCategory);
     const setSearchQuery = useVisualEditorStore((s) => s.setShapeSearchQuery);
     const setActiveCategory = useVisualEditorStore((s) => s.setActiveShapeCategory);
+    const setInspectorOpen = useVisualEditorStore((s) => s.setInspectorOpen);
     const pushHistorySnapshot = useVisualEditorStore((s) => s.pushHistorySnapshot);
     const setSelectedNodes = useVisualEditorStore((s) => s.setSelectedNodes);
     const setEditingNodeId = useVisualEditorStore((s) => s.setEditingNodeId);
@@ -126,9 +155,10 @@ export function ShapeLibrarySidebar({
     const insertShapeAtCenter = (shapeId: ShapeId) => {
         const def = SHAPE_LIST.find((s) => s.id === shapeId);
         if (!def) return;
+        const center = getVisibleCanvasCenterWorld(doc);
         const countOffset = (doc.nodeOrder.length % 5) * 18;
-        const rawX = (280 - doc.viewport.x) / doc.viewport.zoom + countOffset;
-        const rawY = (180 - doc.viewport.y) / doc.viewport.zoom + countOffset;
+        const rawX = center.x - def.defaultSize.width / 2 + countOffset;
+        const rawY = center.y - def.defaultSize.height / 2 + countOffset;
         const x = doc.canvas.snapToGrid ? snapToGridValue(rawX, doc.canvas.gridSize) : rawX;
         const y = doc.canvas.snapToGrid ? snapToGridValue(rawY, doc.canvas.gridSize) : rawY;
         const node = createShapeNode({
@@ -154,11 +184,15 @@ export function ShapeLibrarySidebar({
             false
         );
         setSelectedNodes([node.id]);
+        if (typeof window !== "undefined" && window.innerWidth < 1024) {
+            onCollapsedChange(true);
+        }
     };
 
     const insertTextObject = () => {
-        const rawX = (260 - doc.viewport.x) / doc.viewport.zoom;
-        const rawY = (180 - doc.viewport.y) / doc.viewport.zoom;
+        const center = getVisibleCanvasCenterWorld(doc);
+        const rawX = center.x - 80;
+        const rawY = center.y - 20;
         const node = createTextNode({
             x: doc.canvas.snapToGrid ? snapToGridValue(rawX, doc.canvas.gridSize) : rawX,
             y: doc.canvas.snapToGrid ? snapToGridValue(rawY, doc.canvas.gridSize) : rawY,
@@ -174,6 +208,9 @@ export function ShapeLibrarySidebar({
         );
         setSelectedNodes([node.id]);
         setEditingNodeId(node.id);
+        if (typeof window !== "undefined" && window.innerWidth < 1024) {
+            onCollapsedChange(true);
+        }
     };
 
     const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -181,29 +218,37 @@ export function ShapeLibrarySidebar({
         e.target.value = "";
         if (!file) return;
         try {
-            const asset = await ingestImageFileAsAsset(file, doc.assets);
+            const snapshot =
+                useDiagramStore.getState().diagrams.find((d) => d.id === diagramId)?.visual ?? doc;
+            const asset = await ingestImageFileAsAsset(file, snapshot.assets);
+            const latest =
+                useDiagramStore.getState().diagrams.find((d) => d.id === diagramId)?.visual ?? doc;
             const scale = Math.min(1, 320 / asset.naturalWidth);
             const w = Math.max(60, Math.round(asset.naturalWidth * scale));
             const h = Math.max(40, Math.round(asset.naturalHeight * scale));
+            const center = getVisibleCanvasCenterWorld(latest);
             const node = createImageNode({
                 assetId: asset.id,
                 name: asset.name,
-                x: Math.round((280 - doc.viewport.x) / doc.viewport.zoom),
-                y: Math.round((180 - doc.viewport.y) / doc.viewport.zoom),
+                x: Math.round(center.x - w / 2),
+                y: Math.round(center.y - h / 2),
                 width: w,
                 height: h,
             });
-            pushHistorySnapshot(diagramId, doc);
+            pushHistorySnapshot(diagramId, latest);
             onCommitDocument(
                 {
-                    ...doc,
-                    assets: { ...doc.assets, [asset.id]: asset },
-                    nodes: { ...doc.nodes, [node.id]: node },
-                    nodeOrder: [...doc.nodeOrder, node.id],
+                    ...latest,
+                    assets: { ...latest.assets, [asset.id]: asset },
+                    nodes: { ...latest.nodes, [node.id]: node },
+                    nodeOrder: [...latest.nodeOrder, node.id],
                 },
                 false
             );
             setSelectedNodes([node.id]);
+            if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                onCollapsedChange(true);
+            }
         } catch (err) {
             toast({
                 variant: "error",
@@ -214,13 +259,18 @@ export function ShapeLibrarySidebar({
 
     if (collapsed) {
         return (
-            <div className="flex h-full w-9 shrink-0 flex-col items-center border-r border-black/6 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] py-3 dark:border-white/8">
+            <div className="flex h-full w-9 shrink-0 flex-col items-center border-r border-black/6 bg-[var(--surface)] py-3 dark:border-white/8">
                 <button
                     type="button"
-                    onClick={() => onCollapsedChange(false)}
+                    onClick={() => {
+                        if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                            setInspectorOpen(false);
+                        }
+                        onCollapsedChange(false);
+                    }}
                     title="Show shape library"
                     aria-label="Show shape library"
-                    className="flex flex-col items-center gap-1.5 text-[#141414]/55 hover:text-[#1856FF] dark:text-white/55 dark:hover:text-[#7ab0ff]"
+                    className="flex flex-col items-center gap-1.5 text-[#141414]/60 hover:text-[#1856FF] dark:text-white/60 dark:hover:text-[#7ab0ff]"
                 >
                     <Shapes className="size-4" />
                     <ChevronRight className="size-3" />
@@ -235,8 +285,8 @@ export function ShapeLibrarySidebar({
             aria-label="Shape library"
             className={cn(
                 "flex h-full w-64 shrink-0 flex-col overflow-hidden border-r border-black/6",
-                "bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] backdrop-blur-xl",
-                "max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:shadow-2xl",
+                "bg-[var(--surface)]",
+                "max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:shadow-2xl",
                 "dark:border-white/8"
             )}
         >
@@ -280,6 +330,8 @@ export function ShapeLibrarySidebar({
                     type="file"
                     accept="image/*"
                     onChange={handleUploadImage}
+                    tabIndex={-1}
+                    aria-label="Upload image to canvas"
                     className="sr-only"
                 />
             </div>
@@ -287,7 +339,7 @@ export function ShapeLibrarySidebar({
             {/* Search & Category Pills */}
             <div className="shrink-0 space-y-2 border-b border-black/6 p-2.5 dark:border-white/8">
                 <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#141414]/40 dark:text-white/40" />
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#141414]/45 dark:text-white/45" />
                     <input
                         type="text"
                         value={searchQuery}
@@ -301,7 +353,7 @@ export function ShapeLibrarySidebar({
                             type="button"
                             onClick={() => setSearchQuery("")}
                             aria-label="Clear search"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[#141414]/40 hover:text-[#141414] dark:text-white/40"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[#141414]/55 hover:text-[#141414] dark:text-white/55 dark:hover:text-white"
                         >
                             <X className="size-3" />
                         </button>
@@ -311,12 +363,13 @@ export function ShapeLibrarySidebar({
                 <div className="flex flex-wrap gap-1">
                     <button
                         type="button"
+                        aria-pressed={activeCategory === "all"}
                         onClick={() => setActiveCategory("all")}
                         className={cn(
                             "rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors",
                             activeCategory === "all"
                                 ? "bg-[#1856FF] text-white"
-                                : "bg-black/[0.04] text-[#141414]/65 hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-white/60"
+                                : "bg-black/[0.04] text-[#141414]/70 hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-white/70"
                         )}
                     >
                         All
@@ -328,15 +381,20 @@ export function ShapeLibrarySidebar({
                             <button
                                 key={cat}
                                 type="button"
+                                aria-pressed={active}
                                 onClick={() => setActiveCategory(cat)}
                                 className={cn(
-                                    "rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors",
+                                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors",
                                     active
-                                        ? "text-white"
-                                        : "bg-black/[0.04] text-[#141414]/65 hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-white/60"
+                                        ? "bg-[#141414] text-white dark:bg-white dark:text-[#141414]"
+                                        : "bg-black/[0.04] text-[#141414]/70 hover:bg-black/[0.08] dark:bg-white/[0.06] dark:text-white/70"
                                 )}
-                                style={active ? { backgroundColor: meta.color } : undefined}
                             >
+                                <span
+                                    className="size-1.5 rounded-full"
+                                    style={{ backgroundColor: meta.color }}
+                                    aria-hidden
+                                />
                                 {meta.shortLabel}
                             </button>
                         );
@@ -403,7 +461,7 @@ export function ShapeLibrarySidebar({
                                                 onClick={() => insertShapeAtCenter(def.id)}
                                                 title={`${def.name} — ${def.description}`}
                                                 className={cn(
-                                                    "flex flex-col items-center gap-1 rounded-lg border border-black/6 bg-black/[0.015] p-2 text-center transition-all",
+                                                    "flex flex-col items-center gap-1 rounded-lg border border-black/6 bg-black/[0.015] p-2 text-center transition-colors",
                                                     "hover:border-[#1856FF]/35 hover:bg-[#1856FF]/6 active:scale-[0.98]",
                                                     "dark:border-white/8 dark:bg-white/[0.025] dark:hover:bg-[#1856FF]/12"
                                                 )}

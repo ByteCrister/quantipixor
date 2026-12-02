@@ -31,17 +31,19 @@ import {
     type AlignmentGuide,
     type WorldPort,
 } from "@/lib/diagrams/geometry/math";
-import { routeConnector } from "@/lib/diagrams/geometry/connectors";
+import { routeConnector, isConnectorHidden } from "@/lib/diagrams/geometry/connectors";
 import {
+    createClipboardFromSelection,
     deleteSelectionFromDocument,
     duplicateNodesInDocument,
     expandSelectionWithGroups,
     groupNodesInDocument,
+    hasMutableSelection,
+    pasteClipboardIntoDocument,
     toggleLockOnSelection,
     ungroupNodesInDocument,
 } from "@/lib/diagrams/operations";
 import { ingestImageFileAsAsset } from "@/lib/diagrams/imageAssets";
-import { createDiagramId } from "@/lib/diagrams/id";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/lib/utils";
 import { CanvasNodeItem } from "./CanvasNodeItem";
@@ -112,16 +114,131 @@ interface VisualCanvasProps {
     onFitToScreenRef?: React.MutableRefObject<(() => void) | null>;
 }
 
-const RESIZE_HANDLES: { id: ResizeHandleId; nx: number; ny: number; cursor: string }[] = [
-    { id: "nw", nx: 0, ny: 0, cursor: "nwse-resize" },
-    { id: "n", nx: 0.5, ny: 0, cursor: "ns-resize" },
-    { id: "ne", nx: 1, ny: 0, cursor: "nesw-resize" },
-    { id: "e", nx: 1, ny: 0.5, cursor: "ew-resize" },
-    { id: "se", nx: 1, ny: 1, cursor: "nwse-resize" },
-    { id: "s", nx: 0.5, ny: 1, cursor: "ns-resize" },
-    { id: "sw", nx: 0, ny: 1, cursor: "nesw-resize" },
-    { id: "w", nx: 0, ny: 0.5, cursor: "ew-resize" },
+const RESIZE_HANDLES: { id: ResizeHandleId; nx: number; ny: number; angleDeg: number }[] = [
+    { id: "nw", nx: 0, ny: 0, angleDeg: 135 },
+    { id: "n", nx: 0.5, ny: 0, angleDeg: 90 },
+    { id: "ne", nx: 1, ny: 0, angleDeg: 45 },
+    { id: "e", nx: 1, ny: 0.5, angleDeg: 0 },
+    { id: "se", nx: 1, ny: 1, angleDeg: 135 },
+    { id: "s", nx: 0.5, ny: 1, angleDeg: 90 },
+    { id: "sw", nx: 0, ny: 1, angleDeg: 45 },
+    { id: "w", nx: 0, ny: 0.5, angleDeg: 0 },
 ];
+
+function getRotatedResizeCursor(baseAngleDeg: number, rotationDeg: number): string {
+    const norm = (((baseAngleDeg + rotationDeg) % 180) + 180) % 180;
+    if (norm < 22.5 || norm >= 157.5) return "ew-resize";
+    if (norm < 67.5) return "nesw-resize";
+    if (norm < 112.5) return "ns-resize";
+    return "nwse-resize";
+}
+
+function getCardinalStemOffset(dir: "top" | "right" | "bottom" | "left", dist: number): Point {
+    switch (dir) {
+        case "top":
+            return { x: 0, y: -dist };
+        case "right":
+            return { x: dist, y: 0 };
+        case "bottom":
+            return { x: 0, y: dist };
+        case "left":
+            return { x: -dist, y: 0 };
+    }
+}
+
+function InlineNodeTextOverlay({
+    initialContent,
+    commitOnPlainEnter,
+    style,
+    onCommit,
+    onCancel,
+}: {
+    initialContent: string;
+    commitOnPlainEnter: boolean;
+    style: React.CSSProperties;
+    onCommit: (nextContent: string) => void;
+    onCancel: () => void;
+}) {
+    const [draft, setDraft] = useState(initialContent);
+    const cancelledRef = useRef(false);
+
+    return (
+        <textarea
+            autoFocus
+            data-inline-editor
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => {
+                if (!cancelledRef.current) onCommit(draft);
+            }}
+            onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === "Escape") {
+                    e.stopPropagation();
+                    cancelledRef.current = true;
+                    onCancel();
+                } else if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    (commitOnPlainEnter || e.ctrlKey || e.metaKey)
+                ) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    cancelledRef.current = true;
+                    onCommit(draft);
+                }
+            }}
+            aria-label="Edit node text"
+            className="absolute z-40 resize-none overflow-y-auto rounded-md border-2 border-[#1856FF] bg-white/95 px-2 py-1 text-slate-900 shadow-md outline-none"
+            style={style}
+        />
+    );
+}
+
+function InlineConnectorLabelOverlay({
+    initialContent,
+    style,
+    onCommit,
+    onCancel,
+}: {
+    initialContent: string;
+    style: React.CSSProperties;
+    onCommit: (nextContent: string) => void;
+    onCancel: () => void;
+}) {
+    const [draft, setDraft] = useState(initialContent);
+    const cancelledRef = useRef(false);
+
+    return (
+        <input
+            autoFocus
+            data-inline-editor
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => {
+                if (!cancelledRef.current) onCommit(draft);
+            }}
+            onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    cancelledRef.current = true;
+                    onCommit(draft);
+                } else if (e.key === "Escape") {
+                    e.stopPropagation();
+                    cancelledRef.current = true;
+                    onCancel();
+                }
+            }}
+            placeholder="Connector label..."
+            aria-label="Edit connector label"
+            className="absolute z-40 w-36 -translate-x-1/2 -translate-y-1/2 rounded-md border-2 border-[#1856FF] bg-white px-2 py-1 text-center text-xs font-semibold text-slate-900 shadow-lg outline-none"
+            style={style}
+        />
+    );
+}
 
 export function VisualCanvas({
     diagramId,
@@ -132,9 +249,13 @@ export function VisualCanvas({
     onFitToScreenRef,
 }: VisualCanvasProps) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const svgRef = useRef<SVGSVGElement>(null);
     const gestureRef = useRef<GestureState>({ kind: "idle" });
+    const touchPointsRef = useRef<Map<number, Point>>(new Map());
+    const pinchLastRef = useRef<{ dist: number; mid: Point } | null>(null);
     const rafRef = useRef<number | null>(null);
     const pendingFrameFn = useRef<(() => void) | null>(null);
+    const vpFlushTimerRef = useRef<number | null>(null);
 
     const [draftDoc, setDraftDoc] = useState<VisualDiagramDocument | null>(null);
     const draftDocRef = useRef<VisualDiagramDocument | null>(null);
@@ -142,6 +263,13 @@ export function VisualCanvas({
         draftDocRef.current = next;
         setDraftDoc(next);
     }, []);
+
+    const [vpOverride, setVpOverride] = useState<{
+        diagramId: string;
+        fromDocVp: VisualDiagramDocument["viewport"];
+        vp: VisualDiagramDocument["viewport"];
+    } | null>(null);
+
     const [viewportSize, setViewportSize] = useState({ width: 960, height: 640 });
     const [marqueeRect, setMarqueeRect] = useState<Rect | null>(null);
     const [guides, setGuides] = useState<AlignmentGuide[]>([]);
@@ -154,8 +282,6 @@ export function VisualCanvas({
         end: Point;
         snapPort: WorldPort | null;
     } | null>(null);
-    const [inlineTextDraft, setInlineTextDraft] = useState("");
-    const [inlineLabelDraft, setInlineLabelDraft] = useState("");
 
     const selectedNodeIds = useVisualEditorStore((s) => s.selectedNodeIds);
     const selectedConnectorIds = useVisualEditorStore((s) => s.selectedConnectorIds);
@@ -178,11 +304,67 @@ export function VisualCanvas({
     const redoDocument = useVisualEditorStore((s) => s.redoDocument);
     const setClipboard = useVisualEditorStore((s) => s.setClipboard);
 
-    const activeDoc = draftDoc ?? doc;
+    const activeDocBase = draftDoc ?? doc;
+    const isVpOverrideActive =
+        vpOverride !== null &&
+        vpOverride.diagramId === diagramId &&
+        vpOverride.fromDocVp === doc.viewport;
+    const effectiveViewport = isVpOverrideActive ? vpOverride.vp : activeDocBase.viewport;
+    const activeDoc = useMemo(
+        () =>
+            effectiveViewport === activeDocBase.viewport
+                ? activeDocBase
+                : { ...activeDocBase, viewport: effectiveViewport },
+        [activeDocBase, effectiveViewport]
+    );
+
     const docRef = useRef(activeDoc);
+    const persistedVpRef = useRef(doc.viewport);
+    const liveVpRef = useRef(effectiveViewport);
+
     useEffect(() => {
         docRef.current = activeDoc;
-    }, [activeDoc]);
+        persistedVpRef.current = doc.viewport;
+        liveVpRef.current = effectiveViewport;
+    }, [activeDoc, doc.viewport, effectiveViewport]);
+
+    const applyLiveViewport = useCallback(
+        (nextVp: VisualDiagramDocument["viewport"], immediate = false) => {
+            liveVpRef.current = nextVp;
+            docRef.current = { ...docRef.current, viewport: nextVp };
+            setVpOverride({
+                diagramId,
+                fromDocVp: persistedVpRef.current,
+                vp: nextVp,
+            });
+            if (vpFlushTimerRef.current !== null) {
+                window.clearTimeout(vpFlushTimerRef.current);
+                vpFlushTimerRef.current = null;
+            }
+            if (immediate) {
+                onViewportChange(nextVp);
+            } else {
+                vpFlushTimerRef.current = window.setTimeout(() => {
+                    vpFlushTimerRef.current = null;
+                    onViewportChange(liveVpRef.current);
+                }, 220);
+            }
+        },
+        [diagramId, onViewportChange]
+    );
+
+    const commitWithViewport = useCallback(
+        (nextDoc: VisualDiagramDocument, pushHistory = false) => {
+            if (vpFlushTimerRef.current !== null) {
+                window.clearTimeout(vpFlushTimerRef.current);
+                vpFlushTimerRef.current = null;
+            }
+            const vp = liveVpRef.current;
+            const merged = nextDoc.viewport === vp ? nextDoc : { ...nextDoc, viewport: vp };
+            onCommitDocument(merged, pushHistory);
+        },
+        [onCommitDocument]
+    );
 
     const scheduleRaf = useCallback((fn: () => void) => {
         pendingFrameFn.current = fn;
@@ -198,6 +380,9 @@ export function VisualCanvas({
     useEffect(() => {
         return () => {
             if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+            if (vpFlushTimerRef.current !== null) {
+                window.clearTimeout(vpFlushTimerRef.current);
+            }
         };
     }, []);
 
@@ -206,7 +391,11 @@ export function VisualCanvas({
         if (!el) return;
         const ro = new ResizeObserver((entries) => {
             const rect = entries[0].contentRect;
-            setViewportSize({ width: rect.width, height: rect.height });
+            setViewportSize((prev) =>
+                Math.abs(prev.width - rect.width) > 2 || Math.abs(prev.height - rect.height) > 2
+                    ? { width: rect.width, height: rect.height }
+                    : prev
+            );
         });
         ro.observe(el);
         return () => ro.disconnect();
@@ -214,7 +403,7 @@ export function VisualCanvas({
 
     const screenToWorld = useCallback((clientX: number, clientY: number): Point => {
         const el = containerRef.current;
-        const vp = docRef.current.viewport;
+        const vp = liveVpRef.current;
         if (!el) return { x: clientX, y: clientY };
         const rect = el.getBoundingClientRect();
         return {
@@ -227,7 +416,7 @@ export function VisualCanvas({
         const current = docRef.current;
         const nodes = current.nodeOrder.map((id) => current.nodes[id]).filter(Boolean);
         if (nodes.length === 0) {
-            onViewportChange({ x: 80, y: 60, zoom: 1 });
+            applyLiveViewport({ x: 80, y: 60, zoom: 1 }, true);
             return;
         }
         const aabb = getSelectionAABB(nodes);
@@ -238,8 +427,8 @@ export function VisualCanvas({
         const nextZoom = clamp(Math.min(availW / aabb.width, availH / aabb.height, 1.5), 0.15, 3);
         const nextX = (viewportSize.width - aabb.width * nextZoom) / 2 - aabb.x * nextZoom;
         const nextY = (viewportSize.height - aabb.height * nextZoom) / 2 - aabb.y * nextZoom;
-        onViewportChange({ x: nextX, y: nextY, zoom: nextZoom });
-    }, [onViewportChange, viewportSize.height, viewportSize.width]);
+        applyLiveViewport({ x: nextX, y: nextY, zoom: nextZoom }, true);
+    }, [applyLiveViewport, viewportSize.height, viewportSize.width]);
 
     useEffect(() => {
         if (onFitToScreenRef) {
@@ -252,9 +441,17 @@ export function VisualCanvas({
         const el = containerRef.current;
         if (!el) return;
         const onWheel = (e: WheelEvent) => {
+            if (
+                !e.ctrlKey &&
+                !e.metaKey &&
+                e.target instanceof HTMLElement &&
+                e.target.closest("[data-inline-editor]")
+            ) {
+                return;
+            }
             e.preventDefault();
             e.stopPropagation();
-            const currentVp = docRef.current.viewport;
+            const currentVp = liveVpRef.current;
             const rect = el.getBoundingClientRect();
 
             if (e.ctrlKey || e.metaKey) {
@@ -265,7 +462,7 @@ export function VisualCanvas({
                 if (nextZoom === currentVp.zoom) return;
                 const worldX = (mouseX - currentVp.x) / currentVp.zoom;
                 const worldY = (mouseY - currentVp.y) / currentVp.zoom;
-                onViewportChange({
+                applyLiveViewport({
                     zoom: nextZoom,
                     x: mouseX - worldX * nextZoom,
                     y: mouseY - worldY * nextZoom,
@@ -273,7 +470,7 @@ export function VisualCanvas({
             } else {
                 const dx = e.shiftKey && e.deltaX === 0 ? -e.deltaY : -e.deltaX;
                 const dy = e.shiftKey && e.deltaX === 0 ? 0 : -e.deltaY;
-                onViewportChange({
+                applyLiveViewport({
                     ...currentVp,
                     x: currentVp.x + dx,
                     y: currentVp.y + dy,
@@ -282,23 +479,58 @@ export function VisualCanvas({
         };
         el.addEventListener("wheel", onWheel, { passive: false });
         return () => el.removeEventListener("wheel", onWheel);
-    }, [onViewportChange]);
+    }, [applyLiveViewport]);
 
     // Global keyboard shortcuts for visual canvas
     useEffect(() => {
-        const isEditableTarget = (el: EventTarget | null): boolean => {
+        const isInteractiveTarget = (el: EventTarget | null): boolean => {
             if (!(el instanceof HTMLElement)) return false;
             const tag = el.tagName;
-            return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+            if (
+                tag === "INPUT" ||
+                tag === "TEXTAREA" ||
+                tag === "SELECT" ||
+                tag === "BUTTON" ||
+                tag === "A" ||
+                tag === "SUMMARY" ||
+                el.isContentEditable
+            ) {
+                return true;
+            }
+            const role = el.getAttribute("role");
+            return (
+                role === "button" ||
+                role === "menuitem" ||
+                role === "menuitemradio" ||
+                role === "radio" ||
+                role === "tab" ||
+                role === "slider" ||
+                role === "checkbox" ||
+                role === "separator"
+            );
         };
 
+        const hasOpenOverlay = (): boolean =>
+            !!document.querySelector(
+                '[role="dialog"], [role="alertdialog"], [data-diagram-dropdown-portal], [data-canvas-context-menu]'
+            );
+
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.code === "Space" && !isEditableTarget(e.target)) {
+            const target = e.target;
+            if (isInteractiveTarget(target) || hasOpenOverlay()) return;
+            if (
+                target instanceof HTMLElement &&
+                target !== document.body &&
+                !target.closest("[data-diagram-studio-root]")
+            ) {
+                return;
+            }
+
+            if (e.code === "Space") {
                 e.preventDefault();
                 setSpacePressed(true);
                 return;
             }
-            if (isEditableTarget(e.target)) return;
 
             const state = useVisualEditorStore.getState();
             const current = docRef.current;
@@ -308,17 +540,17 @@ export function VisualCanvas({
                 e.preventDefault();
                 if (e.shiftKey) {
                     const redone = redoDocument(diagramId, current);
-                    if (redone) onCommitDocument(redone, false);
+                    if (redone) commitWithViewport(redone, false);
                 } else {
                     const undone = undoDocument(diagramId, current);
-                    if (undone) onCommitDocument(undone, false);
+                    if (undone) commitWithViewport(undone, false);
                 }
                 return;
             }
             if (mod && e.key.toLowerCase() === "y") {
                 e.preventDefault();
                 const redone = redoDocument(diagramId, current);
-                if (redone) onCommitDocument(redone, false);
+                if (redone) commitWithViewport(redone, false);
                 return;
             }
             if (mod && e.key.toLowerCase() === "a") {
@@ -331,130 +563,54 @@ export function VisualCanvas({
                 if (state.selectedNodeIds.length > 0) {
                     pushHistorySnapshot(diagramId, current);
                     const res = duplicateNodesInDocument(current, state.selectedNodeIds);
-                    onCommitDocument(res.doc, false);
+                    commitWithViewport(res.doc, false);
                     setSelection(res.newNodeIds, res.newConnectorIds);
                 }
                 return;
             }
             if (mod && e.key.toLowerCase() === "c") {
-                if (state.selectedNodeIds.length > 0) {
-                    const nodesToCopy = state.selectedNodeIds
-                        .map((id) => current.nodes[id])
-                        .filter(Boolean);
-                    const idSet = new Set(nodesToCopy.map((n) => n.id));
-                    const connsToCopy = current.connectorOrder
-                        .map((cid) => current.connectors[cid])
-                        .filter(
-                            (c) =>
-                                c &&
-                                c.source.nodeId &&
-                                c.target.nodeId &&
-                                idSet.has(c.source.nodeId) &&
-                                idSet.has(c.target.nodeId)
-                        );
-                    const assetsCopy: VisualDiagramDocument["assets"] = {};
-                    for (const n of nodesToCopy) {
-                        if (n.kind === "image" && current.assets[n.assetId]) {
-                            assetsCopy[n.assetId] = current.assets[n.assetId];
-                        }
-                    }
-                    setClipboard({ nodes: nodesToCopy, connectors: connsToCopy, assets: assetsCopy });
-                    toast({ variant: "info", message: `Copied ${nodesToCopy.length} item(s).` });
+                const payload = createClipboardFromSelection(current, state.selectedNodeIds);
+                if (payload) {
+                    setClipboard(payload);
+                    toast({ variant: "info", message: `Copied ${payload.nodes.length} item(s).` });
                 }
                 return;
             }
             if (mod && e.key.toLowerCase() === "x") {
-                if (state.selectedNodeIds.length > 0) {
-                    const nodesToCopy = state.selectedNodeIds
-                        .map((id) => current.nodes[id])
-                        .filter(Boolean);
-                    const idSet = new Set(nodesToCopy.map((n) => n.id));
-                    const connsToCopy = current.connectorOrder
-                        .map((cid) => current.connectors[cid])
-                        .filter(
-                            (c) =>
-                                c &&
-                                c.source.nodeId &&
-                                c.target.nodeId &&
-                                idSet.has(c.source.nodeId) &&
-                                idSet.has(c.target.nodeId)
+                const payload = createClipboardFromSelection(current, state.selectedNodeIds);
+                if (payload) {
+                    setClipboard(payload);
+                    if (hasMutableSelection(current, state.selectedNodeIds, state.selectedConnectorIds)) {
+                        pushHistorySnapshot(diagramId, current);
+                        commitWithViewport(
+                            deleteSelectionFromDocument(current, state.selectedNodeIds, state.selectedConnectorIds),
+                            false
                         );
-                    const assetsCopy: VisualDiagramDocument["assets"] = {};
-                    for (const n of nodesToCopy) {
-                        if (n.kind === "image" && current.assets[n.assetId]) {
-                            assetsCopy[n.assetId] = current.assets[n.assetId];
-                        }
+                        clearSelection();
                     }
-                    setClipboard({ nodes: nodesToCopy, connectors: connsToCopy, assets: assetsCopy });
-                    pushHistorySnapshot(diagramId, current);
-                    onCommitDocument(
-                        deleteSelectionFromDocument(current, state.selectedNodeIds, state.selectedConnectorIds),
-                        false
-                    );
-                    clearSelection();
                 }
                 return;
             }
             if (mod && e.key.toLowerCase() === "v" && state.clipboard) {
                 e.preventDefault();
-                const clip = state.clipboard;
-                if (clip.nodes.length === 0) return;
+                if (state.clipboard.nodes.length === 0) return;
                 pushHistorySnapshot(diagramId, current);
-                const nextNodes = { ...current.nodes };
-                const nextOrder = [...current.nodeOrder];
-                const idMap = new Map<string, string>();
-                const newIds: string[] = [];
-                for (const n of clip.nodes) {
-                    const newId = createDiagramId("node");
-                    idMap.set(n.id, newId);
-                    nextNodes[newId] = {
-                        ...n,
-                        id: newId,
-                        x: n.x + 32,
-                        y: n.y + 32,
-                        groupId: undefined,
-                        locked: false,
-                    };
-                    nextOrder.push(newId);
-                    newIds.push(newId);
-                }
-                const nextConns = { ...current.connectors };
-                const nextConnOrder = [...current.connectorOrder];
-                for (const c of clip.connectors) {
-                    const sId = c.source.nodeId ? idMap.get(c.source.nodeId) : undefined;
-                    const tId = c.target.nodeId ? idMap.get(c.target.nodeId) : undefined;
-                    if (!sId || !tId) continue;
-                    const cid = createDiagramId("conn");
-                    nextConns[cid] = {
-                        ...c,
-                        id: cid,
-                        source: { ...c.source, nodeId: sId },
-                        target: { ...c.target, nodeId: tId },
-                    };
-                    nextConnOrder.push(cid);
-                }
-                onCommitDocument(
-                    {
-                        ...current,
-                        assets: { ...current.assets, ...clip.assets },
-                        nodes: nextNodes,
-                        nodeOrder: nextOrder,
-                        connectors: nextConns,
-                        connectorOrder: nextConnOrder,
-                    },
-                    false
-                );
-                setSelectedNodes(newIds);
+                const pasted = pasteClipboardIntoDocument(current, state.clipboard, 32);
+                commitWithViewport(pasted.doc, false);
+                setSelection(pasted.newNodeIds, pasted.newConnectorIds);
                 return;
             }
             if (mod && e.key.toLowerCase() === "g") {
                 e.preventDefault();
                 if (e.shiftKey) {
-                    pushHistorySnapshot(diagramId, current);
-                    onCommitDocument(ungroupNodesInDocument(current, state.selectedNodeIds), false);
+                    const nextDoc = ungroupNodesInDocument(current, state.selectedNodeIds);
+                    if (nextDoc !== current) {
+                        pushHistorySnapshot(diagramId, current);
+                        commitWithViewport(nextDoc, false);
+                    }
                 } else if (state.selectedNodeIds.length >= 2) {
                     pushHistorySnapshot(diagramId, current);
-                    onCommitDocument(groupNodesInDocument(current, state.selectedNodeIds), false);
+                    commitWithViewport(groupNodesInDocument(current, state.selectedNodeIds), false);
                 }
                 return;
             }
@@ -462,7 +618,7 @@ export function VisualCanvas({
                 e.preventDefault();
                 if (state.selectedNodeIds.length > 0 || state.selectedConnectorIds.length > 0) {
                     pushHistorySnapshot(diagramId, current);
-                    onCommitDocument(
+                    commitWithViewport(
                         toggleLockOnSelection(current, state.selectedNodeIds, state.selectedConnectorIds),
                         false
                     );
@@ -476,31 +632,37 @@ export function VisualCanvas({
             }
             if (mod && e.key === "1") {
                 e.preventDefault();
-                onViewportChange({ ...current.viewport, zoom: 1 });
+                applyLiveViewport({ ...liveVpRef.current, zoom: 1 }, true);
                 return;
             }
             if (mod && (e.key === "=" || e.key === "+")) {
                 e.preventDefault();
-                onViewportChange({
-                    ...current.viewport,
-                    zoom: clamp(+(current.viewport.zoom + 0.15).toFixed(2), 0.1, 4),
-                });
+                applyLiveViewport(
+                    {
+                        ...liveVpRef.current,
+                        zoom: clamp(+(liveVpRef.current.zoom + 0.15).toFixed(2), 0.1, 4),
+                    },
+                    true
+                );
                 return;
             }
             if (mod && (e.key === "-" || e.key === "_")) {
                 e.preventDefault();
-                onViewportChange({
-                    ...current.viewport,
-                    zoom: clamp(+(current.viewport.zoom - 0.15).toFixed(2), 0.1, 4),
-                });
+                applyLiveViewport(
+                    {
+                        ...liveVpRef.current,
+                        zoom: clamp(+(liveVpRef.current.zoom - 0.15).toFixed(2), 0.1, 4),
+                    },
+                    true
+                );
                 return;
             }
 
             if (e.key === "Delete" || e.key === "Backspace") {
-                if (state.selectedNodeIds.length > 0 || state.selectedConnectorIds.length > 0) {
+                if (hasMutableSelection(current, state.selectedNodeIds, state.selectedConnectorIds)) {
                     e.preventDefault();
                     pushHistorySnapshot(diagramId, current);
-                    onCommitDocument(
+                    commitWithViewport(
                         deleteSelectionFromDocument(current, state.selectedNodeIds, state.selectedConnectorIds),
                         false
                     );
@@ -531,13 +693,22 @@ export function VisualCanvas({
                     }
                     if (changed) {
                         pushHistorySnapshot(diagramId, current);
-                        onCommitDocument({ ...current, nodes: nextNodes }, false);
+                        commitWithViewport({ ...current, nodes: nextNodes }, false);
                     }
                 }
                 return;
             }
 
             if (e.key === "Escape") {
+                if (gestureRef.current.kind !== "idle") {
+                    gestureRef.current = { kind: "idle" };
+                    updateDraft(null);
+                    setIsPanning(false);
+                    setMarqueeRect(null);
+                    setGuides([]);
+                    setConnectorPreview(null);
+                    return;
+                }
                 setEditingNodeId(null);
                 setEditingConnectorId(null);
                 clearSelection();
@@ -555,7 +726,6 @@ export function VisualCanvas({
                     const node = current.nodes[state.selectedNodeIds[0]];
                     if (node && node.text && !node.locked) {
                         e.preventDefault();
-                        setInlineTextDraft(node.text.content);
                         setEditingNodeId(node.id);
                     }
                 }
@@ -568,27 +738,43 @@ export function VisualCanvas({
             }
         };
 
+        const onWindowBlur = () => {
+            setSpacePressed(false);
+            touchPointsRef.current.clear();
+            pinchLastRef.current = null;
+            if (gestureRef.current.kind !== "idle") {
+                gestureRef.current = { kind: "idle" };
+                updateDraft(null);
+                setIsPanning(false);
+                setMarqueeRect(null);
+                setGuides([]);
+                setConnectorPreview(null);
+            }
+        };
+
         window.addEventListener("keydown", onKeyDown);
         window.addEventListener("keyup", onKeyUp);
+        window.addEventListener("blur", onWindowBlur);
         return () => {
             window.removeEventListener("keydown", onKeyDown);
             window.removeEventListener("keyup", onKeyUp);
+            window.removeEventListener("blur", onWindowBlur);
         };
     }, [
+        applyLiveViewport,
         clearSelection,
+        commitWithViewport,
         diagramId,
         fitToScreen,
-        onCommitDocument,
-        onViewportChange,
         pushHistorySnapshot,
         redoDocument,
         setActiveTool,
         setClipboard,
         setEditingConnectorId,
         setEditingNodeId,
-        setSelectedNodes,
         setSelection,
         undoDocument,
+        updateDraft,
     ]);
 
     // Paste system clipboard images onto canvas
@@ -602,15 +788,17 @@ export function VisualCanvas({
             if (!file) return;
             e.preventDefault();
             try {
-                const current = docRef.current;
-                const asset = await ingestImageFileAsAsset(file, current.assets);
+                const snapshot = docRef.current;
+                const asset = await ingestImageFileAsAsset(file, snapshot.assets);
+                const latest = docRef.current;
+                const vp = liveVpRef.current;
                 const maxW = 320;
                 const scale = Math.min(1, maxW / asset.naturalWidth);
                 const w = Math.max(60, Math.round(asset.naturalWidth * scale));
                 const h = Math.max(40, Math.round(asset.naturalHeight * scale));
                 const centerWorld = {
-                    x: (viewportSize.width / 2 - current.viewport.x) / current.viewport.zoom - w / 2,
-                    y: (viewportSize.height / 2 - current.viewport.y) / current.viewport.zoom - h / 2,
+                    x: (viewportSize.width / 2 - vp.x) / vp.zoom - w / 2,
+                    y: (viewportSize.height / 2 - vp.y) / vp.zoom - h / 2,
                 };
                 const imgNode = createImageNode({
                     assetId: asset.id,
@@ -620,13 +808,13 @@ export function VisualCanvas({
                     width: w,
                     height: h,
                 });
-                pushHistorySnapshot(diagramId, current);
-                onCommitDocument(
+                pushHistorySnapshot(diagramId, latest);
+                commitWithViewport(
                     {
-                        ...current,
-                        assets: { ...current.assets, [asset.id]: asset },
-                        nodes: { ...current.nodes, [imgNode.id]: imgNode },
-                        nodeOrder: [...current.nodeOrder, imgNode.id],
+                        ...latest,
+                        assets: { ...latest.assets, [asset.id]: asset },
+                        nodes: { ...latest.nodes, [imgNode.id]: imgNode },
+                        nodeOrder: [...latest.nodeOrder, imgNode.id],
                     },
                     false
                 );
@@ -641,20 +829,40 @@ export function VisualCanvas({
         };
         window.addEventListener("paste", onPaste);
         return () => window.removeEventListener("paste", onPaste);
-    }, [diagramId, onCommitDocument, pushHistorySnapshot, setSelectedNodes, viewportSize.height, viewportSize.width]);
+    }, [commitWithViewport, diagramId, pushHistorySnapshot, setSelectedNodes, viewportSize.height, viewportSize.width]);
 
     const handleCanvasPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
         if (editingNodeId || editingConnectorId) return;
 
+        if (e.pointerType === "touch") {
+            touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (touchPointsRef.current.size === 2) {
+                e.preventDefault();
+                const pts = Array.from(touchPointsRef.current.values());
+                pinchLastRef.current = {
+                    dist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1,
+                    mid: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 },
+                };
+                gestureRef.current = { kind: "idle" };
+                updateDraft(null);
+                setMarqueeRect(null);
+                setGuides([]);
+                setConnectorPreview(null);
+                setIsPanning(true);
+                return;
+            }
+        }
+
         // Middle mouse, space+drag, or Pan tool
         if (e.button === 1 || spacePressed || activeTool === "pan") {
             e.preventDefault();
+            svgRef.current?.focus({ preventScroll: true });
             e.currentTarget.setPointerCapture(e.pointerId);
             setIsPanning(true);
             gestureRef.current = {
                 kind: "pan",
                 startClient: { x: e.clientX, y: e.clientY },
-                startPan: { x: activeDoc.viewport.x, y: activeDoc.viewport.y },
+                startPan: { x: liveVpRef.current.x, y: liveVpRef.current.y },
             };
             return;
         }
@@ -663,35 +871,39 @@ export function VisualCanvas({
         const worldPt = screenToWorld(e.clientX, e.clientY);
 
         if (activeTool === "text") {
+            e.preventDefault();
+            const current = docRef.current;
             const textNode = createTextNode({
-                x: activeDoc.canvas.snapToGrid
-                    ? snapToGridValue(worldPt.x - 80, activeDoc.canvas.gridSize)
+                x: current.canvas.snapToGrid
+                    ? snapToGridValue(worldPt.x - 80, current.canvas.gridSize)
                     : worldPt.x - 80,
-                y: activeDoc.canvas.snapToGrid
-                    ? snapToGridValue(worldPt.y - 20, activeDoc.canvas.gridSize)
+                y: current.canvas.snapToGrid
+                    ? snapToGridValue(worldPt.y - 20, current.canvas.gridSize)
                     : worldPt.y - 20,
             });
-            pushHistorySnapshot(diagramId, activeDoc);
-            onCommitDocument(
+            pushHistorySnapshot(diagramId, current);
+            commitWithViewport(
                 {
-                    ...activeDoc,
-                    nodes: { ...activeDoc.nodes, [textNode.id]: textNode },
-                    nodeOrder: [...activeDoc.nodeOrder, textNode.id],
+                    ...current,
+                    nodes: { ...current.nodes, [textNode.id]: textNode },
+                    nodeOrder: [...current.nodeOrder, textNode.id],
                 },
                 false
             );
             setSelectedNodes([textNode.id]);
-            setInlineTextDraft(textNode.text.content);
             setEditingNodeId(textNode.id);
             setActiveTool("select");
             return;
         }
 
+        svgRef.current?.focus({ preventScroll: true });
+
         if (activeTool === "connector") {
-            const visibleNodes = activeDoc.nodeOrder
-                .map((id) => activeDoc.nodes[id])
+            const current = docRef.current;
+            const visibleNodes = current.nodeOrder
+                .map((id) => current.nodes[id])
                 .filter((n): n is DiagramNode => !!n && !n.hidden);
-            const portHit = findNearestPortOnNodes(visibleNodes, worldPt, 20);
+            const portHit = findNearestPortOnNodes(visibleNodes, worldPt, 20 / liveVpRef.current.zoom);
             e.currentTarget.setPointerCapture(e.pointerId);
             gestureRef.current = {
                 kind: "draw-connector",
@@ -731,10 +943,44 @@ export function VisualCanvas({
             const node = current.nodes[nodeId];
             if (!node) return;
 
+            if (activeTool === "text") {
+                e.preventDefault();
+                if (node.kind === "text" && !node.locked) {
+                    setSelectedNodes([node.id]);
+                    setEditingNodeId(node.id);
+                    setActiveTool("select");
+                    return;
+                }
+                const worldPt = screenToWorld(e.clientX, e.clientY);
+                const textNode = createTextNode({
+                    x: current.canvas.snapToGrid
+                        ? snapToGridValue(worldPt.x - 80, current.canvas.gridSize)
+                        : worldPt.x - 80,
+                    y: current.canvas.snapToGrid
+                        ? snapToGridValue(worldPt.y - 20, current.canvas.gridSize)
+                        : worldPt.y - 20,
+                });
+                pushHistorySnapshot(diagramId, current);
+                commitWithViewport(
+                    {
+                        ...current,
+                        nodes: { ...current.nodes, [textNode.id]: textNode },
+                        nodeOrder: [...current.nodeOrder, textNode.id],
+                    },
+                    false
+                );
+                setSelectedNodes([textNode.id]);
+                setEditingNodeId(textNode.id);
+                setActiveTool("select");
+                return;
+            }
+
+            svgRef.current?.focus({ preventScroll: true });
+
             if (activeTool === "connector") {
                 const worldPt = screenToWorld(e.clientX, e.clientY);
                 const nearest = findNearestPortOnNodes([node], worldPt, 120);
-                containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+                svgRef.current?.setPointerCapture(e.pointerId);
                 gestureRef.current = {
                     kind: "draw-connector",
                     source: nearest
@@ -776,7 +1022,7 @@ export function VisualCanvas({
             }
 
             const worldPt = screenToWorld(e.clientX, e.clientY);
-            containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+            svgRef.current?.setPointerCapture(e.pointerId);
             gestureRef.current = {
                 kind: "drag-nodes",
                 startWorld: worldPt,
@@ -786,12 +1032,23 @@ export function VisualCanvas({
                 moved: false,
             };
         },
-        [activeTool, screenToWorld, setSelectedNodes, spacePressed, toggleNodeSelection]
+        [
+            activeTool,
+            commitWithViewport,
+            diagramId,
+            pushHistorySnapshot,
+            screenToWorld,
+            setActiveTool,
+            setEditingNodeId,
+            setSelectedNodes,
+            spacePressed,
+            toggleNodeSelection,
+        ]
     );
 
     const handlePortPointerDown = useCallback(
         (e: React.PointerEvent, nodeId: string, portId: string) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || spacePressed || activeTool === "pan") return;
             e.stopPropagation();
             const current = docRef.current;
             const node = current.nodes[nodeId];
@@ -799,7 +1056,8 @@ export function VisualCanvas({
             const ports = getNodePortsWorld(node);
             const port = ports.find((p) => p.id === portId);
             if (!port) return;
-            containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+            svgRef.current?.focus({ preventScroll: true });
+            svgRef.current?.setPointerCapture(e.pointerId);
             gestureRef.current = {
                 kind: "draw-connector",
                 source: { nodeId, portId, x: port.x, y: port.y },
@@ -807,13 +1065,14 @@ export function VisualCanvas({
                 snapTarget: null,
             };
         },
-        []
+        [activeTool, spacePressed]
     );
 
     const handleConnectorPointerDown = useCallback(
         (e: React.PointerEvent, connectorId: string) => {
             if (e.button === 1 || spacePressed || activeTool === "pan") return;
             e.stopPropagation();
+            svgRef.current?.focus({ preventScroll: true });
             setSelectedConnectors([connectorId]);
         },
         [activeTool, setSelectedConnectors, spacePressed]
@@ -825,7 +1084,6 @@ export function VisualCanvas({
             const node = docRef.current.nodes[nodeId];
             if (!node || node.locked) return;
             if (node.kind === "shape" || node.kind === "text") {
-                setInlineTextDraft(node.text.content);
                 setEditingNodeId(nodeId);
             }
         },
@@ -837,14 +1095,36 @@ export function VisualCanvas({
             e.stopPropagation();
             const conn = docRef.current.connectors[connectorId];
             if (!conn || conn.locked) return;
-            setInlineLabelDraft(conn.label?.content ?? "");
             setEditingConnectorId(connectorId);
         },
         [setEditingConnectorId]
     );
 
+    const handleNodeContextMenu = useCallback(
+        (e: React.MouseEvent, nid: string) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const state = useVisualEditorStore.getState();
+            if (!state.selectedNodeIds.includes(nid)) {
+                setSelectedNodes(expandSelectionWithGroups(docRef.current, [nid]));
+            }
+            onOpenContextMenu({ x: e.clientX, y: e.clientY });
+        },
+        [onOpenContextMenu, setSelectedNodes]
+    );
+
+    const handleConnectorContextMenu = useCallback(
+        (e: React.MouseEvent, id: string) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setSelectedConnectors([id]);
+            onOpenContextMenu({ x: e.clientX, y: e.clientY });
+        },
+        [onOpenContextMenu, setSelectedConnectors]
+    );
+
     const handleResizeHandlePointerDown = (e: React.PointerEvent, handle: ResizeHandleId) => {
-        if (e.button !== 0 || selectedNodeIds.length !== 1) return;
+        if (e.button !== 0 || spacePressed || activeTool === "pan" || selectedNodeIds.length !== 1) return;
         e.stopPropagation();
         const current = docRef.current;
         const node = current.nodes[selectedNodeIds[0]];
@@ -854,7 +1134,7 @@ export function VisualCanvas({
             node.kind === "shape" && !!getShapeDefinition(node.shapeType).aspectRatioLocked;
         const isImageLocked = node.kind === "image" && node.lockAspectRatio;
 
-        containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+        svgRef.current?.setPointerCapture(e.pointerId);
         gestureRef.current = {
             kind: "resize-node",
             handle,
@@ -867,7 +1147,7 @@ export function VisualCanvas({
     };
 
     const handleRotateHandlePointerDown = (e: React.PointerEvent) => {
-        if (e.button !== 0 || selectedNodeIds.length !== 1) return;
+        if (e.button !== 0 || spacePressed || activeTool === "pan" || selectedNodeIds.length !== 1) return;
         e.stopPropagation();
         const current = docRef.current;
         const node = current.nodes[selectedNodeIds[0]];
@@ -875,7 +1155,7 @@ export function VisualCanvas({
         const center = getNodeCenter(node);
         const worldPt = screenToWorld(e.clientX, e.clientY);
         const startAngle = (Math.atan2(worldPt.y - center.y, worldPt.x - center.x) * 180) / Math.PI;
-        containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+        svgRef.current?.setPointerCapture(e.pointerId);
         gestureRef.current = {
             kind: "rotate-node",
             snapshot: current,
@@ -892,13 +1172,13 @@ export function VisualCanvas({
         connectorId: string,
         end: "source" | "target"
     ) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || spacePressed || activeTool === "pan") return;
         e.stopPropagation();
         const current = docRef.current;
         const conn = current.connectors[connectorId];
         if (!conn || conn.locked) return;
         const worldPt = screenToWorld(e.clientX, e.clientY);
-        containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+        svgRef.current?.setPointerCapture(e.pointerId);
         gestureRef.current = {
             kind: "drag-connector-end",
             connectorId,
@@ -915,12 +1195,12 @@ export function VisualCanvas({
         connectorId: string,
         waypointIndex: number
     ) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || spacePressed || activeTool === "pan") return;
         e.stopPropagation();
         const current = docRef.current;
         const conn = current.connectors[connectorId];
         if (!conn || conn.locked) return;
-        containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+        svgRef.current?.setPointerCapture(e.pointerId);
         gestureRef.current = {
             kind: "drag-waypoint",
             connectorId,
@@ -936,7 +1216,7 @@ export function VisualCanvas({
         insertIndex: number,
         pt: Point
     ) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || spacePressed || activeTool === "pan") return;
         e.stopPropagation();
         const current = docRef.current;
         const conn = current.connectors[connectorId];
@@ -958,7 +1238,7 @@ export function VisualCanvas({
             },
         };
         updateDraft(nextDoc);
-        containerRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
+        svgRef.current?.setPointerCapture(e.pointerId);
         gestureRef.current = {
             kind: "drag-waypoint",
             connectorId,
@@ -978,7 +1258,7 @@ export function VisualCanvas({
         const conn = current.connectors[connectorId];
         if (!conn || conn.locked) return;
         pushHistorySnapshot(diagramId, current);
-        onCommitDocument(
+        commitWithViewport(
             {
                 ...current,
                 connectors: {
@@ -994,20 +1274,50 @@ export function VisualCanvas({
     };
 
     const handleCanvasPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+        if (e.pointerType === "touch" && touchPointsRef.current.has(e.pointerId)) {
+            touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (touchPointsRef.current.size === 2 && pinchLastRef.current) {
+                const pts = Array.from(touchPointsRef.current.values());
+                const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+                const newMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+                const prevPinch = pinchLastRef.current;
+                pinchLastRef.current = { dist: newDist, mid: newMid };
+                const rect = containerRef.current?.getBoundingClientRect();
+                if (rect) {
+                    const vp = liveVpRef.current;
+                    const scaleFactor = newDist / prevPinch.dist;
+                    const nextZoom = clamp(+(vp.zoom * scaleFactor).toFixed(3), 0.1, 4);
+                    const mx = newMid.x - rect.left;
+                    const my = newMid.y - rect.top;
+                    const oldMx = prevPinch.mid.x - rect.left;
+                    const oldMy = prevPinch.mid.y - rect.top;
+                    const worldX = (oldMx - vp.x) / vp.zoom;
+                    const worldY = (oldMy - vp.y) / vp.zoom;
+                    applyLiveViewport({
+                        zoom: nextZoom,
+                        x: mx - worldX * nextZoom,
+                        y: my - worldY * nextZoom,
+                    });
+                }
+                return;
+            }
+        }
+
         const g = gestureRef.current;
         if (g.kind === "idle") {
             const worldPt = screenToWorld(e.clientX, e.clientY);
             const current = docRef.current;
+            const hoverMargin = 12 / liveVpRef.current.zoom;
             let hit: string | null = null;
             for (let i = current.nodeOrder.length - 1; i >= 0; i--) {
                 const n = current.nodes[current.nodeOrder[i]];
                 if (!n || n.hidden) continue;
                 const b = getNodeAABB(n);
                 if (
-                    worldPt.x >= b.x - 12 &&
-                    worldPt.x <= b.x + b.width + 12 &&
-                    worldPt.y >= b.y - 12 &&
-                    worldPt.y <= b.y + b.height + 12
+                    worldPt.x >= b.x - hoverMargin &&
+                    worldPt.x <= b.x + b.width + hoverMargin &&
+                    worldPt.y >= b.y - hoverMargin &&
+                    worldPt.y <= b.y + b.height + hoverMargin
                 ) {
                     hit = n.id;
                     break;
@@ -1021,8 +1331,8 @@ export function VisualCanvas({
             const dx = e.clientX - g.startClient.x;
             const dy = e.clientY - g.startClient.y;
             scheduleRaf(() => {
-                onViewportChange({
-                    ...docRef.current.viewport,
+                applyLiveViewport({
+                    ...liveVpRef.current,
                     x: g.startPan.x + dx,
                     y: g.startPan.y + dy,
                 });
@@ -1047,7 +1357,7 @@ export function VisualCanvas({
         if (g.kind === "drag-nodes") {
             const rawDx = worldPt.x - g.startWorld.x;
             const rawDy = worldPt.y - g.startWorld.y;
-            if (Math.hypot(rawDx, rawDy) > 1.5) g.moved = true;
+            if (Math.hypot(rawDx, rawDy) > 1.5 / liveVpRef.current.zoom) g.moved = true;
 
             const snap = g.snapshot;
             const useGridSnap = snap.canvas.snapToGrid && !e.altKey;
@@ -1076,10 +1386,14 @@ export function VisualCanvas({
                 const movingBox = getSelectionAABB(movingNodes);
                 if (movingBox) {
                     const staticNodes = snap.nodeOrder
-                        .filter((id) => !movingSet.has(id))
+                        .filter((id) => !movingSet.has(id) && !snap.nodes[id]?.hidden)
                         .map((id) => snap.nodes[id])
                         .filter(Boolean);
-                    const res = computeAlignmentGuides(movingBox, staticNodes, 6);
+                    const res = computeAlignmentGuides(
+                        movingBox,
+                        staticNodes,
+                        6 / liveVpRef.current.zoom
+                    );
                     dx += res.dx;
                     dy += res.dy;
                     activeGuides = res.guides;
@@ -1135,17 +1449,42 @@ export function VisualCanvas({
             let newH = Math.max(24, bottom - top);
 
             const lockAspect = g.lockAspect || e.shiftKey;
-            if (lockAspect && (h.length === 2 || h === "e" || h === "w" || h === "n" || h === "s")) {
+            if (lockAspect) {
                 const ratio = orig.width / Math.max(1, orig.height);
+                const minW = ratio >= 1 ? 24 * ratio : 24;
+                const minH = ratio >= 1 ? 24 : 24 / ratio;
+
                 if (h === "n" || h === "s") {
-                    newW = Math.max(24, newH * ratio);
+                    newH = Math.max(minH, newH);
+                    newW = newH * ratio;
+                    const midX = orig.x + orig.width / 2;
+                    left = midX - newW / 2;
+                    right = midX + newW / 2;
+                    if (h === "n") top = bottom - newH;
+                    else bottom = top + newH;
+                } else if (h === "e" || h === "w") {
+                    newW = Math.max(minW, newW);
+                    newH = newW / ratio;
+                    const midY = orig.y + orig.height / 2;
+                    top = midY - newH / 2;
+                    bottom = midY + newH / 2;
+                    if (h === "w") left = right - newW;
+                    else right = left + newW;
                 } else {
-                    newH = Math.max(24, newW / ratio);
+                    const scaleFromW = newW / Math.max(1, orig.width);
+                    const scaleFromH = newH / Math.max(1, orig.height);
+                    if (Math.abs(scaleFromH - 1) > Math.abs(scaleFromW - 1)) {
+                        newH = Math.max(minH, newH);
+                        newW = newH * ratio;
+                    } else {
+                        newW = Math.max(minW, newW);
+                        newH = newW / ratio;
+                    }
+                    if (h.includes("w")) left = right - newW;
+                    else right = left + newW;
+                    if (h.includes("n")) top = bottom - newH;
+                    else bottom = top + newH;
                 }
-                if (h.includes("w")) left = right - newW;
-                else right = left + newW;
-                if (h.includes("n")) top = bottom - newH;
-                else bottom = top + newH;
             }
 
             // Preserve opposite anchor in world space when rotated
@@ -1218,7 +1557,11 @@ export function VisualCanvas({
             const visibleNodes = current.nodeOrder
                 .map((id) => current.nodes[id])
                 .filter((n): n is DiagramNode => !!n && !n.hidden && n.id !== g.source.nodeId);
-            const snapPort = findNearestPortOnNodes(visibleNodes, worldPt, 20);
+            const snapPort = findNearestPortOnNodes(
+                visibleNodes,
+                worldPt,
+                20 / liveVpRef.current.zoom
+            );
             g.snapTarget = snapPort;
             scheduleRaf(() => {
                 setConnectorPreview({
@@ -1237,7 +1580,11 @@ export function VisualCanvas({
             const visibleNodes = snap.nodeOrder
                 .map((id) => snap.nodes[id])
                 .filter((n): n is DiagramNode => !!n && !n.hidden);
-            const snapPort = findNearestPortOnNodes(visibleNodes, worldPt, 20);
+            const snapPort = findNearestPortOnNodes(
+                visibleNodes,
+                worldPt,
+                20 / liveVpRef.current.zoom
+            );
             g.snapTarget = snapPort;
             const existing = snap.connectors[g.connectorId];
             if (!existing) return;
@@ -1266,7 +1613,7 @@ export function VisualCanvas({
 
         if (g.kind === "drag-waypoint") {
             g.moved = true;
-            const snap = docRef.current;
+            const snap = draftDocRef.current ?? docRef.current;
             const existing = snap.connectors[g.connectorId];
             if (!existing) return;
             const wx = snap.canvas.snapToGrid && !e.altKey
@@ -1290,7 +1637,16 @@ export function VisualCanvas({
         }
     };
 
-    const handleCanvasPointerUp = () => {
+    const handleCanvasPointerUp = (e?: React.PointerEvent<SVGSVGElement>) => {
+        if (e && e.pointerType === "touch") {
+            touchPointsRef.current.delete(e.pointerId);
+            if (touchPointsRef.current.size < 2 && pinchLastRef.current) {
+                pinchLastRef.current = null;
+                setIsPanning(false);
+                applyLiveViewport(liveVpRef.current, true);
+            }
+        }
+
         if (rafRef.current !== null) {
             cancelAnimationFrame(rafRef.current);
             rafRef.current = null;
@@ -1307,6 +1663,7 @@ export function VisualCanvas({
 
         if (g.kind === "pan") {
             setIsPanning(false);
+            applyLiveViewport(liveVpRef.current, true);
             return;
         }
 
@@ -1339,7 +1696,7 @@ export function VisualCanvas({
             updateDraft(null);
             if (g.moved && finalDoc) {
                 pushHistorySnapshot(diagramId, g.snapshot);
-                onCommitDocument(finalDoc, false);
+                commitWithViewport(finalDoc, false);
             }
             return;
         }
@@ -1369,7 +1726,7 @@ export function VisualCanvas({
                     strokeStyle: connectorDefaults.strokeStyle,
                 });
                 pushHistorySnapshot(diagramId, current);
-                onCommitDocument(
+                commitWithViewport(
                     {
                         ...current,
                         connectors: { ...current.connectors, [newConn.id]: newConn },
@@ -1387,7 +1744,7 @@ export function VisualCanvas({
             updateDraft(null);
             if (g.moved && finalDoc) {
                 pushHistorySnapshot(diagramId, g.snapshot);
-                onCommitDocument(finalDoc, false);
+                commitWithViewport(finalDoc, false);
             }
         }
     };
@@ -1422,7 +1779,7 @@ export function VisualCanvas({
                 },
             });
             pushHistorySnapshot(diagramId, current);
-            onCommitDocument(
+            commitWithViewport(
                 {
                     ...current,
                     nodes: { ...current.nodes, [newNode.id]: newNode },
@@ -1440,6 +1797,7 @@ export function VisualCanvas({
             if (imageFile) {
                 try {
                     const asset = await ingestImageFileAsAsset(imageFile, current.assets);
+                    const latest = docRef.current;
                     const scale = Math.min(1, 320 / asset.naturalWidth);
                     const w = Math.max(60, Math.round(asset.naturalWidth * scale));
                     const h = Math.max(40, Math.round(asset.naturalHeight * scale));
@@ -1451,13 +1809,13 @@ export function VisualCanvas({
                         width: w,
                         height: h,
                     });
-                    pushHistorySnapshot(diagramId, current);
-                    onCommitDocument(
+                    pushHistorySnapshot(diagramId, latest);
+                    commitWithViewport(
                         {
-                            ...current,
-                            assets: { ...current.assets, [asset.id]: asset },
-                            nodes: { ...current.nodes, [imgNode.id]: imgNode },
-                            nodeOrder: [...current.nodeOrder, imgNode.id],
+                            ...latest,
+                            assets: { ...latest.assets, [asset.id]: asset },
+                            nodes: { ...latest.nodes, [imgNode.id]: imgNode },
+                            nodeOrder: [...latest.nodeOrder, imgNode.id],
                         },
                         false
                     );
@@ -1472,20 +1830,21 @@ export function VisualCanvas({
         }
     };
 
-    const commitInlineText = () => {
+    const commitInlineText = (nextContent: string) => {
         if (!editingNodeId) return;
-        const node = activeDoc.nodes[editingNodeId];
+        const current = docRef.current;
+        const node = current.nodes[editingNodeId];
         setEditingNodeId(null);
-        if (!node || !node.text || node.text.content === inlineTextDraft) return;
-        pushHistorySnapshot(diagramId, activeDoc);
-        onCommitDocument(
+        if (!node || !node.text || node.text.content === nextContent) return;
+        pushHistorySnapshot(diagramId, current);
+        commitWithViewport(
             {
-                ...activeDoc,
+                ...current,
                 nodes: {
-                    ...activeDoc.nodes,
+                    ...current.nodes,
                     [node.id]: {
                         ...node,
-                        text: { ...node.text, content: inlineTextDraft },
+                        text: { ...node.text, content: nextContent },
                     },
                 },
             },
@@ -1493,19 +1852,20 @@ export function VisualCanvas({
         );
     };
 
-    const commitConnectorLabel = () => {
+    const commitConnectorLabel = (nextContent: string) => {
         if (!editingConnectorId) return;
-        const conn = activeDoc.connectors[editingConnectorId];
+        const current = docRef.current;
+        const conn = current.connectors[editingConnectorId];
         setEditingConnectorId(null);
         if (!conn) return;
-        const trimmed = inlineLabelDraft.trim();
+        const trimmed = nextContent.trim();
         if ((conn.label?.content ?? "") === trimmed) return;
-        pushHistorySnapshot(diagramId, activeDoc);
-        onCommitDocument(
+        pushHistorySnapshot(diagramId, current);
+        commitWithViewport(
             {
-                ...activeDoc,
+                ...current,
                 connectors: {
-                    ...activeDoc.connectors,
+                    ...current.connectors,
                     [conn.id]: {
                         ...conn,
                         label: trimmed
@@ -1573,6 +1933,51 @@ export function VisualCanvas({
     const singleConnMidpoints = useMemo(() => {
         if (!singleSelectedConn || !singleSelectedConnRouted) return [];
         if (singleSelectedConn.routeType === "curved" || singleSelectedConn.locked) return [];
+        const minLen = 34 / activeDoc.viewport.zoom;
+
+        if (singleSelectedConn.routeType === "orthogonal") {
+            const wps = singleSelectedConn.waypoints;
+            const mids: { idx: number; x: number; y: number }[] = [];
+            if (wps.length === 0) {
+                const pts = singleSelectedConnRouted.points;
+                for (let k = 0; k < pts.length - 1; k++) {
+                    const a = pts[k];
+                    const b = pts[k + 1];
+                    if (Math.hypot(b.x - a.x, b.y - a.y) >= minLen) {
+                        mids.push({ idx: 0, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+                    }
+                }
+                return mids;
+            }
+
+            const chain = [
+                singleSelectedConnRouted.start.point,
+                ...wps,
+                singleSelectedConnRouted.end.point,
+            ];
+            const startDir = singleSelectedConnRouted.start.dir;
+            for (let idx = 0; idx < chain.length - 1; idx++) {
+                const a = chain[idx];
+                const b = chain[idx + 1];
+                if (Math.abs(a.x - b.x) > 0.5 && Math.abs(a.y - b.y) > 0.5) {
+                    const corner =
+                        idx === 0 && (startDir === "top" || startDir === "bottom")
+                            ? { x: a.x, y: b.y }
+                            : { x: b.x, y: a.y };
+                    const len1 = Math.hypot(corner.x - a.x, corner.y - a.y);
+                    const len2 = Math.hypot(b.x - corner.x, b.y - corner.y);
+                    if (len1 >= len2 && len1 >= minLen) {
+                        mids.push({ idx, x: (a.x + corner.x) / 2, y: (a.y + corner.y) / 2 });
+                    } else if (len2 >= minLen) {
+                        mids.push({ idx, x: (corner.x + b.x) / 2, y: (corner.y + b.y) / 2 });
+                    }
+                } else if (Math.hypot(b.x - a.x, b.y - a.y) >= minLen) {
+                    mids.push({ idx, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+                }
+            }
+            return mids;
+        }
+
         const chain = [
             singleSelectedConnRouted.start.point,
             ...singleSelectedConn.waypoints,
@@ -1582,12 +1987,12 @@ export function VisualCanvas({
         for (let idx = 0; idx < chain.length - 1; idx++) {
             const pt = chain[idx];
             const nextPt = chain[idx + 1];
-            if (Math.hypot(nextPt.x - pt.x, nextPt.y - pt.y) >= 34) {
+            if (Math.hypot(nextPt.x - pt.x, nextPt.y - pt.y) >= minLen) {
                 mids.push({ idx, x: (pt.x + nextPt.x) / 2, y: (pt.y + nextPt.y) / 2 });
             }
         }
         return mids;
-    }, [singleSelectedConn, singleSelectedConnRouted]);
+    }, [activeDoc.viewport.zoom, singleSelectedConn, singleSelectedConnRouted]);
 
     const portNode = useMemo(() => {
         if (hoveredNodeId && activeDoc.nodes[hoveredNodeId]) {
@@ -1611,7 +2016,13 @@ export function VisualCanvas({
         return routeConnector(editingConn, activeDoc.nodes);
     }, [activeDoc.nodes, editingConn]);
 
-    const gridStep = Math.max(8, activeDoc.canvas.gridSize) * activeDoc.viewport.zoom;
+    const gridStep = useMemo(() => {
+        let step = Math.max(8, activeDoc.canvas.gridSize) * activeDoc.viewport.zoom;
+        while (step > 0 && step < 8) {
+            step *= 2;
+        }
+        return step;
+    }, [activeDoc.canvas.gridSize, activeDoc.viewport.zoom]);
     const gridPatternBg = useMemo(() => {
         if (!activeDoc.canvas.showGrid) return undefined;
         if (activeDoc.canvas.gridStyle === "lines") {
@@ -1639,7 +2050,9 @@ export function VisualCanvas({
                 onOpenContextMenu({ x: e.clientX, y: e.clientY });
             }}
             className={cn(
-                "relative flex-1 overflow-hidden select-none outline-none",
+                "relative min-w-0 flex-1 overflow-hidden select-none outline-none",
+                activeDoc.canvas.transparentBackground &&
+                    "bg-[#f8fafd] bg-[radial-gradient(rgba(148,163,184,0.22)_1px,transparent_1px)] [background-size:16px_16px] dark:bg-[#0c0b10]",
                 cursorClass
             )}
             style={{
@@ -1655,11 +2068,11 @@ export function VisualCanvas({
         >
             {activeDoc.nodeOrder.length === 0 && activeDoc.connectorOrder.length === 0 && (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
-                    <div className="max-w-sm rounded-2xl border border-black/8 bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] px-6 py-5 text-center shadow-lg backdrop-blur-md dark:border-white/10">
+                    <div className="max-w-sm rounded-2xl border border-black/10 bg-[var(--surface)] px-6 py-5 text-center shadow-lg dark:border-white/12">
                         <p className="text-sm font-semibold text-[#141414] dark:text-white">
                             Blank Visual Canvas
                         </p>
-                        <p className="mt-1.5 text-xs leading-relaxed text-[#141414]/60 dark:text-white/55">
+                        <p className="mt-1.5 text-xs leading-relaxed text-[#141414]/65 dark:text-white/65">
                             Click or drag shapes from the Shape Library on the left, drop images
                             directly onto the canvas, or load a starter template.
                         </p>
@@ -1668,13 +2081,19 @@ export function VisualCanvas({
             )}
 
             <svg
-                className="block h-full w-full touch-none"
+                ref={svgRef}
+                tabIndex={0}
+                className="block h-full w-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1856FF]/40"
                 role="application"
-                aria-label="Interactive diagram canvas"
+                aria-label="Interactive diagram canvas. Use arrows to nudge selected items, Enter to edit text, Delete to remove."
                 onPointerDown={handleCanvasPointerDown}
                 onPointerMove={handleCanvasPointerMove}
                 onPointerUp={handleCanvasPointerUp}
                 onPointerCancel={handleCanvasPointerUp}
+                onPointerLeave={() => {
+                    if (hoveredNodeId) setHoveredNodeId(null);
+                    if (hoveredPort) setHoveredPort(null);
+                }}
             >
                 <defs>
                     <filter id="qpx-node-shadow" x="-15%" y="-15%" width="130%" height="135%">
@@ -1705,14 +2124,7 @@ export function VisualCanvas({
                                 isEditing={editingNodeId === node.id}
                                 onNodePointerDown={handleNodePointerDown}
                                 onNodeDoubleClick={handleNodeDoubleClick}
-                                onNodeContextMenu={(e, nid) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    if (!selectedSet.has(nid)) {
-                                        setSelectedNodes(expandSelectionWithGroups(activeDoc, [nid]));
-                                    }
-                                    onOpenContextMenu({ x: e.clientX, y: e.clientY });
-                                }}
+                                onNodeContextMenu={handleNodeContextMenu}
                             />
                         );
                     })}
@@ -1720,7 +2132,7 @@ export function VisualCanvas({
                     {/* Connectors layer */}
                     {activeDoc.connectorOrder.map((cid) => {
                         const conn = activeDoc.connectors[cid];
-                        if (!conn) return null;
+                        if (!conn || isConnectorHidden(conn, activeDoc.nodes)) return null;
                         if (
                             activeDoc.nodeOrder.length > 60 &&
                             conn.source.nodeId &&
@@ -1736,16 +2148,16 @@ export function VisualCanvas({
                                 key={conn.id}
                                 connector={conn}
                                 nodes={activeDoc.nodes}
+                                canvasBgColor={
+                                    activeDoc.canvas.transparentBackground
+                                        ? "#ffffff"
+                                        : activeDoc.canvas.backgroundColor || "#ffffff"
+                                }
                                 selected={selectedConnSet.has(conn.id)}
                                 isEditingLabel={editingConnectorId === conn.id}
                                 onConnectorPointerDown={handleConnectorPointerDown}
                                 onConnectorDoubleClick={handleConnectorDoubleClick}
-                                onConnectorContextMenu={(e, id) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setSelectedConnectors([id]);
-                                    onOpenContextMenu({ x: e.clientX, y: e.clientY });
-                                }}
+                                onConnectorContextMenu={handleConnectorContextMenu}
                             />
                         );
                     })}
@@ -1798,27 +2210,48 @@ export function VisualCanvas({
                     {/* Connection ports overlay */}
                     {portNode &&
                         visiblePorts.map((port) => {
-                            const r = 4.5 / activeDoc.viewport.zoom;
+                            const zoom = activeDoc.viewport.zoom;
+                            const r = 4.5 / zoom;
                             const isHot =
                                 hoveredPort?.nodeId === portNode.id && hoveredPort?.portId === port.id;
+                            const offsetOutward =
+                                singleSelectedNode?.id === portNode.id && !singleSelectedNode.locked;
+                            const delta = offsetOutward
+                                ? getCardinalStemOffset(port.dir, 14 / zoom)
+                                : { x: 0, y: 0 };
+                            const drawX = port.x + delta.x;
+                            const drawY = port.y + delta.y;
                             return (
-                                <circle
-                                    key={`${portNode.id}:${port.id}`}
-                                    cx={port.x}
-                                    cy={port.y}
-                                    r={isHot ? r * 1.35 : r}
-                                    fill={isHot ? "#1856ff" : "#ffffff"}
-                                    stroke="#1856ff"
-                                    strokeWidth={1.5 / activeDoc.viewport.zoom}
-                                    className="cursor-crosshair"
-                                    onPointerEnter={() =>
-                                        setHoveredPort({ nodeId: portNode.id, portId: port.id })
-                                    }
-                                    onPointerLeave={() => setHoveredPort(null)}
-                                    onPointerDown={(e) =>
-                                        handlePortPointerDown(e, portNode.id, port.id)
-                                    }
-                                />
+                                <g key={`${portNode.id}:${port.id}`}>
+                                    {offsetOutward && (
+                                        <line
+                                            x1={port.x}
+                                            y1={port.y}
+                                            x2={drawX}
+                                            y2={drawY}
+                                            stroke="#1856ff"
+                                            strokeOpacity={0.5}
+                                            strokeWidth={1 / zoom}
+                                            pointerEvents="none"
+                                        />
+                                    )}
+                                    <circle
+                                        cx={drawX}
+                                        cy={drawY}
+                                        r={isHot ? r * 1.35 : r}
+                                        fill={isHot ? "#1856ff" : "#ffffff"}
+                                        stroke="#1856ff"
+                                        strokeWidth={1.5 / zoom}
+                                        className="cursor-crosshair"
+                                        onPointerEnter={() =>
+                                            setHoveredPort({ nodeId: portNode.id, portId: port.id })
+                                        }
+                                        onPointerLeave={() => setHoveredPort(null)}
+                                        onPointerDown={(e) =>
+                                            handlePortPointerDown(e, portNode.id, port.id)
+                                        }
+                                    />
+                                </g>
                             );
                         })}
 
@@ -1902,7 +2335,12 @@ export function VisualCanvas({
                                                 fill="#ffffff"
                                                 stroke="#1856ff"
                                                 strokeWidth={1.5 / activeDoc.viewport.zoom}
-                                                style={{ cursor: h.cursor }}
+                                                style={{
+                                                    cursor: getRotatedResizeCursor(
+                                                        h.angleDeg,
+                                                        singleSelectedNode.rotation
+                                                    ),
+                                                }}
                                                 onPointerDown={(e) =>
                                                     handleResizeHandlePointerDown(e, h.id)
                                                 }
@@ -2011,26 +2449,16 @@ export function VisualCanvas({
                 const top = vp.y + (editingNode.y + bounds.y) * vp.zoom;
                 const width = Math.max(60, bounds.width * vp.zoom);
                 const height = Math.max(32, bounds.height * vp.zoom);
+                const originX = (editingNode.width / 2 - bounds.x) * vp.zoom;
+                const originY = (editingNode.height / 2 - bounds.y) * vp.zoom;
 
                 return (
-                    <textarea
-                        autoFocus
-                        value={inlineTextDraft}
-                        onChange={(e) => setInlineTextDraft(e.target.value)}
-                        onBlur={commitInlineText}
-                        onKeyDown={(e) => {
-                            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                            if (e.key === "Escape") {
-                                setEditingNodeId(null);
-                            } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || editingNode.kind === "shape")) {
-                                if (!e.shiftKey) {
-                                    e.preventDefault();
-                                    commitInlineText();
-                                }
-                            }
-                        }}
-                        aria-label="Edit node text"
-                        className="absolute z-30 resize-none rounded-md border-2 border-[#1856FF] bg-white/95 px-2 py-1 text-slate-900 shadow-md outline-none"
+                    <InlineNodeTextOverlay
+                        key={editingNode.id}
+                        initialContent={editingNode.text.content}
+                        commitOnPlainEnter={editingNode.kind === "shape"}
+                        onCommit={commitInlineText}
+                        onCancel={() => setEditingNodeId(null)}
                         style={{
                             left,
                             top,
@@ -2041,6 +2469,7 @@ export function VisualCanvas({
                             fontWeight: editingNode.text.fontWeight,
                             textAlign: editingNode.text.align,
                             lineHeight: editingNode.text.lineHeight,
+                            transformOrigin: `${originX}px ${originY}px`,
                             transform: editingNode.rotation
                                 ? `rotate(${editingNode.rotation}deg)`
                                 : undefined,
@@ -2051,31 +2480,24 @@ export function VisualCanvas({
 
             {/* Inline connector label editor */}
             {editingConn && editingConnRouted && (
-                <input
-                    autoFocus
-                    type="text"
-                    value={inlineLabelDraft}
-                    onChange={(e) => setInlineLabelDraft(e.target.value)}
-                    onBlur={commitConnectorLabel}
-                    onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                        if (e.key === "Enter") {
-                            e.preventDefault();
-                            commitConnectorLabel();
-                        } else if (e.key === "Escape") {
-                            setEditingConnectorId(null);
-                        }
-                    }}
-                    placeholder="Connector label..."
-                    aria-label="Edit connector label"
-                    className="absolute z-30 w-36 -translate-x-1/2 -translate-y-1/2 rounded-md border-2 border-[#1856FF] bg-white px-2 py-1 text-center text-xs font-semibold text-slate-900 shadow-lg outline-none"
+                <InlineConnectorLabelOverlay
+                    key={editingConn.id}
+                    initialContent={editingConn.label?.content ?? ""}
+                    onCommit={commitConnectorLabel}
+                    onCancel={() => setEditingConnectorId(null)}
                     style={{
-                        left:
+                        left: clamp(
                             activeDoc.viewport.x +
-                            editingConnRouted.labelPoint.x * activeDoc.viewport.zoom,
-                        top:
+                                editingConnRouted.labelPoint.x * activeDoc.viewport.zoom,
+                            76,
+                            Math.max(76, viewportSize.width - 76)
+                        ),
+                        top: clamp(
                             activeDoc.viewport.y +
-                            editingConnRouted.labelPoint.y * activeDoc.viewport.zoom,
+                                editingConnRouted.labelPoint.y * activeDoc.viewport.zoom,
+                            22,
+                            Math.max(22, viewportSize.height - 22)
+                        ),
                     }}
                 />
             )}
@@ -2085,7 +2507,9 @@ export function VisualCanvas({
                     doc={activeDoc}
                     viewportWidth={viewportSize.width}
                     viewportHeight={viewportSize.height}
-                    onPanTo={(x, y) => onViewportChange({ ...activeDoc.viewport, x, y })}
+                    onPanTo={(x, y, immediate) =>
+                        applyLiveViewport({ ...liveVpRef.current, x, y }, !!immediate)
+                    }
                 />
             )}
         </div>

@@ -13,7 +13,7 @@ import {
   AlertCircle,
   KeyRound,
   ArrowLeft,
-  Sparkles,
+  CheckCircle2,
   UserPlus,
   Fingerprint,
   ChevronRight,
@@ -525,7 +525,7 @@ export default function AddCardForm() {
               style={{ fontFamily: "var(--font-plus-jakarta)" }}
             >
               <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-emerald-100 dark:bg-emerald-500/15">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               </div>
               Card Added Successfully
             </DialogTitle>

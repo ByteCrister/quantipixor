@@ -106,10 +106,10 @@ function ImageCropDialogBody({
         let right = s.x + s.width;
         let bottom = s.y + s.height;
 
-        if (d.mode.includes("w")) left = clamp(s.x + dx, 0, right - 0.1);
-        if (d.mode.includes("e")) right = clamp(s.x + s.width + dx, left + 0.1, 1);
-        if (d.mode.includes("n")) top = clamp(s.y + dy, 0, bottom - 0.1);
-        if (d.mode.includes("s")) bottom = clamp(s.y + s.height + dy, top + 0.1, 1);
+        if (d.mode.includes("w")) left = clamp(s.x + dx, 0, right - 0.05);
+        if (d.mode.includes("e")) right = clamp(s.x + s.width + dx, left + 0.05, 1);
+        if (d.mode.includes("n")) top = clamp(s.y + dy, 0, bottom - 0.05);
+        if (d.mode.includes("s")) bottom = clamp(s.y + s.height + dy, top + 0.05, 1);
 
         setCrop({
             x: left,
@@ -123,6 +123,29 @@ function ImageCropDialogBody({
         dragRef.current = null;
     };
 
+    const nudgeHandle = (corner: "nw" | "ne" | "sw" | "se", e: React.KeyboardEvent) => {
+        const step = e.shiftKey ? 0.05 : 0.015;
+        let dx = 0;
+        let dy = 0;
+        if (e.key === "ArrowLeft") dx = -step;
+        else if (e.key === "ArrowRight") dx = step;
+        else if (e.key === "ArrowUp") dy = -step;
+        else if (e.key === "ArrowDown") dy = step;
+        else return;
+        e.preventDefault();
+        setCrop((prev) => {
+            let left = prev.x;
+            let top = prev.y;
+            let right = prev.x + prev.width;
+            let bottom = prev.y + prev.height;
+            if (corner.includes("w")) left = clamp(left + dx, 0, right - 0.05);
+            if (corner.includes("e")) right = clamp(right + dx, left + 0.05, 1);
+            if (corner.includes("n")) top = clamp(top + dy, 0, bottom - 0.05);
+            if (corner.includes("s")) bottom = clamp(bottom + dy, top + 0.05, 1);
+            return { x: left, y: top, width: right - left, height: bottom - top };
+        });
+    };
+
     return (
         <>
             <DialogHeader>
@@ -132,20 +155,23 @@ function ImageCropDialogBody({
                 </DialogDescription>
             </DialogHeader>
 
-            <div className="flex justify-center">
+            <div className="flex min-w-0 justify-center p-2">
                 <div
                     ref={stageRef}
-                    className="relative inline-block max-h-80 overflow-hidden rounded-xl border border-black/10 bg-black/5 select-none dark:border-white/10"
+                    className="relative inline-block max-h-72 max-w-full touch-none rounded-xl border border-black/10 bg-black/5 select-none dark:border-white/10"
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
                 >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- local asset data URL */}
-                    <img
-                        src={asset.dataUrl}
-                        alt={node.alt}
-                        draggable={false}
-                        className="block max-h-80 w-auto object-contain"
-                    />
+                    <div className="overflow-hidden rounded-[11px] bg-black/5">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- local asset data URL */}
+                        <img
+                            src={asset.dataUrl}
+                            alt={node.alt}
+                            draggable={false}
+                            className="block max-h-72 max-w-full w-auto object-contain"
+                        />
+                    </div>
                     <div
                         className="absolute border-2 border-[#1856FF] bg-[#1856FF]/10 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] cursor-move"
                         style={{
@@ -157,15 +183,18 @@ function ImageCropDialogBody({
                         onPointerDown={(e) => handlePointerDown(e, "move")}
                     >
                         {(["nw", "ne", "sw", "se"] as const).map((corner) => (
-                            <div
+                            <button
                                 key={corner}
+                                type="button"
+                                aria-label={`Resize crop ${corner.toUpperCase()} corner`}
                                 onPointerDown={(e) => handlePointerDown(e, corner)}
-                                className="absolute size-3 rounded-sm border border-[#1856FF] bg-white"
+                                onKeyDown={(e) => nudgeHandle(corner, e)}
+                                className="absolute size-3.5 rounded-sm border border-[#1856FF] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1856FF]"
                                 style={{
-                                    top: corner.includes("n") ? -6 : undefined,
-                                    bottom: corner.includes("s") ? -6 : undefined,
-                                    left: corner.includes("w") ? -6 : undefined,
-                                    right: corner.includes("e") ? -6 : undefined,
+                                    top: corner.includes("n") ? -7 : undefined,
+                                    bottom: corner.includes("s") ? -7 : undefined,
+                                    left: corner.includes("w") ? -7 : undefined,
+                                    right: corner.includes("e") ? -7 : undefined,
                                     cursor: `${corner}-resize`,
                                 }}
                             />

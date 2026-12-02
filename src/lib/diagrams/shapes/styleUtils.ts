@@ -1,5 +1,5 @@
 import type { DiagramImageAsset, ImageNode, NodeStyle } from "../visualTypes";
-import type { PrimitiveColorRole } from "./types";
+import type { PrimitiveColorRole, VectorPrimitive } from "./types";
 
 export function resolveColorRole(
     role: PrimitiveColorRole | undefined,
@@ -27,6 +27,29 @@ export function resolveColorRole(
         default:
             return { color: fallback };
     }
+}
+
+export function resolvePrimitiveStroke(
+    p: Pick<VectorPrimitive, "stroke" | "strokeWidthScale" | "strokeDasharray">,
+    style: NodeStyle
+): { color: string; strokeWidth: number; dash: string | undefined; opacity?: number } {
+    const baseStrokeW = style.strokeStyle === "none" ? 0 : style.strokeWidth;
+    const strokeRes = resolveColorRole(p.stroke ?? "none", style, "none");
+    if (strokeRes.color === "none") {
+        return { color: "none", strokeWidth: 0, dash: undefined, opacity: strokeRes.opacity };
+    }
+    if (p.stroke === "stroke" && baseStrokeW <= 0) {
+        return { color: "none", strokeWidth: 0, dash: undefined, opacity: strokeRes.opacity };
+    }
+    const effectiveBase = baseStrokeW > 0 ? baseStrokeW : 1.5;
+    const strokeWidth = Math.max(0.5, effectiveBase * (p.strokeWidthScale ?? 1));
+    const dash = getStrokeDasharray(style.strokeStyle, strokeWidth, p.strokeDasharray);
+    return {
+        color: strokeRes.color,
+        strokeWidth,
+        dash,
+        opacity: strokeRes.opacity,
+    };
 }
 
 export function getStrokeDasharray(

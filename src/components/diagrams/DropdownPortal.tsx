@@ -14,34 +14,51 @@ interface DropdownPortalProps {
 
 function computePosition(
     anchor: HTMLElement,
+    panel: HTMLElement,
     width: number,
     align: "start" | "end"
 ): CSSProperties {
     const rect = anchor.getBoundingClientRect();
-    const panelWidth = Math.min(width, window.innerWidth - 16);
-    const top = rect.bottom + 6;
-    const base: CSSProperties = {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+    const gap = 6;
+    const panelWidth = Math.min(width, vw - margin * 2);
+    const measuredH = panel.offsetHeight || 260;
+
+    const spaceBelow = vh - rect.bottom - margin - gap;
+    const spaceAbove = rect.top - margin - gap;
+    const placeAbove = spaceBelow < measuredH && spaceAbove > spaceBelow;
+
+    const availH = Math.max(140, placeAbove ? spaceAbove : spaceBelow);
+    const clampedH = Math.min(measuredH, availH);
+    const top = placeAbove
+        ? Math.max(margin, rect.top - clampedH - gap)
+        : Math.max(margin, Math.min(rect.bottom + gap, vh - clampedH - margin));
+
+    const rawLeft = align === "end" ? rect.right - panelWidth : rect.left;
+    const left = Math.max(margin, Math.min(rawLeft, vw - panelWidth - margin));
+
+    return {
         position: "fixed",
         top,
+        left,
         width: panelWidth,
+        maxHeight: availH,
         zIndex: 9999,
     };
-
-    if (align === "end") {
-        return { ...base, right: Math.max(8, window.innerWidth - rect.right) };
-    }
-    const left = Math.min(rect.left, window.innerWidth - panelWidth - 8);
-    return { ...base, left: Math.max(8, left) };
 }
 
 function applyStyle(el: HTMLElement, style: CSSProperties) {
     Object.assign(el.style, {
         position: "fixed",
         top: `${style.top}px`,
+        left: `${style.left}px`,
+        right: "",
         width: `${style.width}px`,
+        maxHeight: `${style.maxHeight}px`,
+        overflowY: "auto",
         zIndex: "9999",
-        left: style.left !== undefined ? `${style.left}px` : "",
-        right: style.right !== undefined ? `${style.right}px` : "",
         visibility: "visible",
     });
 }
@@ -57,12 +74,21 @@ export function DropdownPortal({
 
     useLayoutEffect(() => {
         if (!open) return;
+        let rafId: number | null = null;
 
         const update = () => {
             const anchor = anchorRef.current;
             const panel = panelRef.current;
             if (!anchor || !panel) return;
-            applyStyle(panel, computePosition(anchor, width, align));
+            applyStyle(panel, computePosition(anchor, panel, width, align));
+        };
+
+        const scheduleUpdate = () => {
+            if (rafId !== null) return;
+            rafId = window.requestAnimationFrame(() => {
+                rafId = null;
+                update();
+            });
         };
 
         const panel = panelRef.current;
@@ -71,11 +97,12 @@ export function DropdownPortal({
         }
 
         update();
-        window.addEventListener("resize", update);
-        window.addEventListener("scroll", update, true);
+        window.addEventListener("resize", scheduleUpdate);
+        window.addEventListener("scroll", scheduleUpdate, true);
         return () => {
-            window.removeEventListener("resize", update);
-            window.removeEventListener("scroll", update, true);
+            if (rafId !== null) window.cancelAnimationFrame(rafId);
+            window.removeEventListener("resize", scheduleUpdate);
+            window.removeEventListener("scroll", scheduleUpdate, true);
         };
     }, [open, anchorRef, width, align]);
 
@@ -85,6 +112,7 @@ export function DropdownPortal({
         <div
             ref={panelRef}
             data-diagram-dropdown-portal
+            data-lenis-prevent
             style={{ position: "fixed", visibility: "hidden", zIndex: 9999 }}
         >
             {children}

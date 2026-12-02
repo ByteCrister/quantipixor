@@ -10,7 +10,6 @@ import {
     Layers,
     LayoutTemplate,
     ChevronDown,
-    Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -82,7 +81,10 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
             setOpen(false);
         };
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Escape") {
+                setOpen(false);
+                window.requestAnimationFrame(() => triggerRef.current?.focus());
+            }
         };
         document.addEventListener("mousedown", onDoc);
         window.addEventListener("keydown", onKey);
@@ -101,7 +103,7 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
                 size="sm"
                 className="h-8 shrink-0 gap-1.5 rounded-lg px-3 text-xs"
                 aria-expanded={open}
-                aria-haspopup="menu"
+                aria-haspopup="dialog"
                 aria-label="Templates"
                 title="Templates"
                 onClick={() => setOpen((v) => !v)}
@@ -116,17 +118,18 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
 
             <DropdownPortal open={open} anchorRef={triggerRef} width={352} align="end">
                 <div
-                    role="menu"
+                    role="dialog"
+                    aria-label={`${ENGINE_META[engine].label} templates`}
                     className={cn(
                         "flex max-h-[min(70vh,26rem)] flex-col overflow-hidden rounded-xl border",
-                        "border-black/8 bg-[color-mix(in_srgb,var(--surface)_98%,transparent)] shadow-xl backdrop-blur-xl",
-                        "dark:border-white/10 dark:shadow-[0_16px_48px_-12px_rgba(0,0,0,0.55)]"
+                        "border-black/10 bg-[var(--surface)] shadow-xl",
+                        "dark:border-white/12 dark:shadow-[0_16px_48px_-12px_rgba(0,0,0,0.55)]"
                     )}
                 >
                     <div className="border-b border-black/6 px-3 py-2.5 dark:border-white/8">
                         <div className="mb-2 flex items-center gap-2">
                             <div className="flex size-6 items-center justify-center rounded-lg bg-[#1856FF]/10">
-                                <Sparkles className="size-3.5 text-[#1856FF] dark:text-[#7ab0ff]" />
+                                <LayoutTemplate className="size-3.5 text-[#1856FF] dark:text-[#7ab0ff]" aria-hidden />
                             </div>
                             <div>
                                 <p className="text-xs font-semibold text-[#141414] dark:text-white">
@@ -148,6 +151,7 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
                                     <button
                                         key={id}
                                         type="button"
+                                        aria-pressed={isActive}
                                         onClick={() => setFilterState({ engine, filter: id })}
                                         className={cn(
                                             "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
@@ -185,10 +189,12 @@ export function TemplatesMenu({ engine, onSelect }: TemplatesMenuProps) {
                                     <button
                                         key={tpl.id}
                                         type="button"
-                                        role="menuitem"
                                         onClick={() => {
                                             onSelect(tpl);
                                             setOpen(false);
+                                            window.requestAnimationFrame(() =>
+                                                triggerRef.current?.focus()
+                                            );
                                         }}
                                         className={cn(
                                             "mb-1 flex w-full items-center gap-2.5 rounded-lg border border-transparent p-2.5 text-left transition-colors last:mb-0",

@@ -8,7 +8,7 @@ import {
   Lock,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
+  ScanEye,
 } from "lucide-react";
 
 import {
@@ -131,7 +131,7 @@ const GUARANTEES = [
       "Already-optimized assets are detected automatically; if compressed output does not beat the source byte count, the original file is kept.",
   },
   {
-    icon: Sparkles,
+    icon: ScanEye,
     title: "EXIF orientation & full alpha",
     description:
       "Applies image orientation tags accurately during decode and scans every pixel for transparency rather than checking only a corner slice.",

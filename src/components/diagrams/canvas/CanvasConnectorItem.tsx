@@ -2,13 +2,15 @@
 
 import React, { useMemo } from "react";
 import type { DiagramConnector, DiagramNode } from "@/lib/diagrams/visualTypes";
-import { routeConnector } from "@/lib/diagrams/geometry/connectors";
+import { isConnectorHidden, routeConnector } from "@/lib/diagrams/geometry/connectors";
 import { buildArrowheadShape, type ArrowheadShape } from "@/lib/diagrams/geometry/arrowheads";
+import { measureConnectorLabelSize } from "@/lib/diagrams/geometry/textLayout";
 import { getStrokeDasharray } from "./PrimitiveRenderer";
 
 interface CanvasConnectorItemProps {
     connector: DiagramConnector;
     nodes: Record<string, DiagramNode>;
+    canvasBgColor?: string;
     selected: boolean;
     isEditingLabel: boolean;
     onConnectorPointerDown: (e: React.PointerEvent, connectorId: string) => void;
@@ -19,6 +21,7 @@ interface CanvasConnectorItemProps {
 function renderMarker(
     shape: ArrowheadShape | null,
     stroke: string,
+    hollowFill: string,
     strokeWidth: number,
     key: string
 ) {
@@ -28,7 +31,7 @@ function renderMarker(
             <polygon
                 key={key}
                 points={shape.points.map((p) => `${p.x},${p.y}`).join(" ")}
-                fill={shape.filled ? stroke : "#ffffff"}
+                fill={shape.filled ? stroke : hollowFill}
                 stroke={stroke}
                 strokeWidth={Math.max(1.2, strokeWidth * 0.8)}
                 strokeLinejoin="round"
@@ -79,6 +82,7 @@ function renderMarker(
 export const CanvasConnectorItem = React.memo(function CanvasConnectorItem({
     connector,
     nodes,
+    canvasBgColor = "#ffffff",
     selected,
     isEditingLabel,
     onConnectorPointerDown,
@@ -86,29 +90,29 @@ export const CanvasConnectorItem = React.memo(function CanvasConnectorItem({
     onConnectorContextMenu,
 }: CanvasConnectorItemProps) {
     const routed = useMemo(() => routeConnector(connector, nodes), [connector, nodes]);
+    if (isConnectorHidden(connector, nodes)) return null;
+
     const stroke = connector.style.stroke;
     const sw = connector.style.strokeWidth;
     const dash = getStrokeDasharray(connector.style.strokeStyle, sw);
 
-    const startMarkerShape = useMemo(
-        () =>
-            buildArrowheadShape(
-                routed.start.point,
-                routed.startAngleDeg + 180,
-                connector.startMarker,
-                sw
-            ),
-        [routed.start.point, routed.startAngleDeg, connector.startMarker, sw]
+    const startMarkerShape = buildArrowheadShape(
+        routed.start.point,
+        routed.startAngleDeg + 180,
+        connector.startMarker,
+        sw
     );
-    const endMarkerShape = useMemo(
-        () =>
-            buildArrowheadShape(routed.end.point, routed.endAngleDeg, connector.endMarker, sw),
-        [routed.end.point, routed.endAngleDeg, connector.endMarker, sw]
+    const endMarkerShape = buildArrowheadShape(
+        routed.end.point,
+        routed.endAngleDeg,
+        connector.endMarker,
+        sw
     );
 
     const label = connector.label;
-    const labelW = label ? Math.max(32, label.content.length * label.fontSize * 0.62 + 16) : 0;
-    const labelH = label ? label.fontSize + 10 : 0;
+    const labelSize = label ? measureConnectorLabelSize(label) : { width: 0, height: 0 };
+    const labelW = labelSize.width;
+    const labelH = labelSize.height;
 
     return (
         <g
@@ -142,14 +146,14 @@ export const CanvasConnectorItem = React.memo(function CanvasConnectorItem({
             <path
                 d={routed.pathData}
                 fill="none"
-                stroke={selected ? "#1856ff" : stroke}
+                stroke={stroke}
                 strokeWidth={sw}
                 strokeDasharray={dash}
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
-            {renderMarker(startMarkerShape, selected ? "#1856ff" : stroke, sw, "start")}
-            {renderMarker(endMarkerShape, selected ? "#1856ff" : stroke, sw, "end")}
+            {renderMarker(startMarkerShape, stroke, canvasBgColor, sw, "start")}
+            {renderMarker(endMarkerShape, stroke, canvasBgColor, sw, "end")}
 
             {label && !isEditingLabel && label.content.trim() && (
                 <g transform={`translate(${routed.labelPoint.x}, ${routed.labelPoint.y})`}>

@@ -1,4 +1,4 @@
-import { Cpu, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { Cpu, Lock, Repeat, ShieldCheck } from "lucide-react";
 import { ToolPageHeader } from "@/components/image/shared/ToolPageHeader";
 import { ToolSeoSection } from "@/components/image/shared/ToolSeoSection";
 import ImageConverterWorkspace from "./client/ImageConverterWorkspace";
@@ -37,7 +37,7 @@ const GUARANTEES = [
       "Every decode, crop, format conversion, and Base64 export stays strictly in browser memory with zero server uploads.",
   },
   {
-    icon: Sparkles,
+    icon: Repeat,
     title: "Format-specific WebAssembly codecs",
     description:
       "Uses MozJPEG, OxiPNG, libwebp Sharp YUV, and @jsquash/avif rather than lowest-common-denominator canvas encoding.",

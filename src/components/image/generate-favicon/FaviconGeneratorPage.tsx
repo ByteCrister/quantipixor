@@ -1,4 +1,4 @@
-import { Layers, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { Focus, Layers, Lock, ShieldCheck } from "lucide-react";
 import { ToolPageHeader } from "@/components/image/shared/ToolPageHeader";
 import { ToolSeoSection } from "@/components/image/shared/ToolSeoSection";
 import FaviconGeneratorWorkspace from "./client/FaviconGeneratorWorkspace";
@@ -30,7 +30,7 @@ const GUARANTEES = [
       "Your logo, brand assets, cropping, ICO packing, and ZIP creation remain entirely inside your browser.",
   },
   {
-    icon: Sparkles,
+    icon: Focus,
     title: "Crisp 16×16 & 32×32 icons",
     description:
       "Multi-step 2× downscaling paired with subtle edge sharpening keeps tiny browser-tab icons legible instead of muddy.",

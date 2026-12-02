@@ -18,7 +18,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
-  Sparkles,
+  IdCard,
   Globe,
   Users,
   UserRound,
@@ -439,7 +439,7 @@ export default function ProfileGenerator() {
           transition={{ duration: 0.5, ease: "easeOut" }}
         >
           <div className="inline-flex items-center gap-2 mb-4 px-3 py-1.5 rounded-full border border-gray-200 dark:border-white/10 bg-white/50 dark:bg-white/5 backdrop-blur-md">
-            <Sparkles className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+            <IdCard className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
             <span className="text-xs font-semibold text-blue-600 dark:text-blue-300 tracking-widest uppercase">
               Profile Generator
             </span>

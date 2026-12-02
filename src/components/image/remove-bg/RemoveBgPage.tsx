@@ -1,4 +1,4 @@
-import { Layers, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { Layers, Lock, Scissors, ShieldCheck } from "lucide-react";
 import { ToolPageHeader } from "@/components/image/shared/ToolPageHeader";
 import { ToolSeoSection } from "@/components/image/shared/ToolSeoSection";
 import RemoveBgWorkspace from "./client/RemoveBgWorkspace";
@@ -30,7 +30,7 @@ const GUARANTEES = [
       "Process personal portraits, documents, and unreleased product shots in browser WebGPU/WASM memory without server uploads.",
   },
   {
-    icon: Sparkles,
+    icon: Scissors,
     title: "Crisp hair & edge decontamination",
     description:
       "Bilinear alpha upscaling preserves native dimensions while soft boundary color correction strips away fringe halos.",

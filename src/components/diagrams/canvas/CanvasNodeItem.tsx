@@ -29,19 +29,21 @@ export const CanvasNodeItem = React.memo(function CanvasNodeItem({
     onNodeDoubleClick,
     onNodeContextMenu,
 }: CanvasNodeItemProps) {
+    const shapeType = node.kind === "shape" ? node.shapeType : null;
+
     const primitives = useMemo(() => {
-        if (node.kind !== "shape") return null;
-        return buildShapePrimitives(node.shapeType, node.width, node.height, {
+        if (!shapeType) return null;
+        return buildShapePrimitives(shapeType, node.width, node.height, {
             cornerRadius: node.style.cornerRadius,
         });
-    }, [node]);
+    }, [shapeType, node.width, node.height, node.style.cornerRadius]);
 
     const textBounds = useMemo(() => {
-        if (node.kind === "shape") {
-            return getShapeTextBounds(node.shapeType, node.width, node.height);
+        if (shapeType) {
+            return getShapeTextBounds(shapeType, node.width, node.height);
         }
         return { x: 0, y: 0, width: node.width, height: node.height };
-    }, [node]);
+    }, [shapeType, node.width, node.height]);
 
     const effectivePad = useMemo(() => {
         const raw = node.text?.padding ?? 8;
@@ -109,10 +111,19 @@ export const CanvasNodeItem = React.memo(function CanvasNodeItem({
 
     const filterAttr =
         node.kind === "shape" && node.style.shadow ? "url(#qpx-node-shadow)" : undefined;
+    const textClipId = `tclip_${node.id}`;
+    const nodeAriaLabel =
+        node.text?.content?.trim() ||
+        (node.kind === "image"
+            ? asset?.name || node.alt || "Image"
+            : node.kind === "shape"
+              ? node.shapeType
+              : "Text box");
 
     return (
         <g
             data-node-id={node.id}
+            aria-label={nodeAriaLabel}
             transform={transform}
             opacity={node.opacity}
             className="cursor-move"
@@ -124,6 +135,25 @@ export const CanvasNodeItem = React.memo(function CanvasNodeItem({
                 <g filter={filterAttr}>
                     <PrimitiveRenderer primitives={primitives} style={node.style} />
                 </g>
+            )}
+
+            {selected && node.kind !== "text" && (
+                <rect
+                    x={-1.5}
+                    y={-1.5}
+                    width={node.width + 3}
+                    height={node.height + 3}
+                    rx={
+                        node.kind === "image"
+                            ? node.borderRadius + 1.5
+                            : (node.style.cornerRadius ?? 8) + 1.5
+                    }
+                    fill="none"
+                    stroke={node.locked ? "#f59e0b" : "#1856ff"}
+                    strokeOpacity={0.55}
+                    strokeWidth={1.5}
+                    pointerEvents="none"
+                />
             )}
 
             {node.kind === "text" && (
@@ -182,16 +212,29 @@ export const CanvasNodeItem = React.memo(function CanvasNodeItem({
                             clipPath={`url(#${clipId})`}
                         />
                     ) : (
-                        <rect
-                            x={0}
-                            y={0}
-                            width={node.width}
-                            height={node.height}
-                            rx={node.borderRadius}
-                            fill="#e2e8f0"
-                            stroke="#94a3b8"
-                            strokeDasharray="4 4"
-                        />
+                        <g>
+                            <rect
+                                x={0}
+                                y={0}
+                                width={node.width}
+                                height={node.height}
+                                rx={node.borderRadius}
+                                fill="#e2e8f0"
+                                stroke="#94a3b8"
+                                strokeDasharray="4 4"
+                            />
+                            <text
+                                x={node.width / 2}
+                                y={node.height / 2 + 4}
+                                textAnchor="middle"
+                                fontSize={11}
+                                fontWeight={600}
+                                fill="#475569"
+                                pointerEvents="none"
+                            >
+                                Image missing
+                            </text>
+                        </g>
                     )}
                     {node.style.strokeStyle !== "none" && node.style.strokeWidth > 0 && (
                         <rect
@@ -213,47 +256,65 @@ export const CanvasNodeItem = React.memo(function CanvasNodeItem({
                 </>
             )}
 
-            {node.text && textLayout && !isEditing && textLayout.lines.length > 0 && (
-                <g pointerEvents="none">
-                    {node.text.backgroundColor && node.text.backgroundColor !== "transparent" && (
-                        <rect
-                            x={Math.max(
-                                textBounds.x,
-                                textAnchor === "middle"
-                                    ? textX - textLayout.maxLineWidth / 2 - 4
-                                    : textAnchor === "end"
-                                      ? textX - textLayout.maxLineWidth - 4
-                                      : textX - 4
-                            )}
-                            y={textStartY - node.text.fontSize * 0.88 - 2}
-                            width={textLayout.maxLineWidth + 8}
-                            height={textLayout.totalHeight + 4}
-                            rx={4}
-                            fill={node.text.backgroundColor}
-                        />
-                    )}
-                    <text
-                        x={textX}
-                        y={textStartY}
-                        fill={node.text.color}
-                        fontFamily={node.text.fontFamily}
-                        fontSize={node.text.fontSize}
-                        fontWeight={node.text.fontWeight}
-                        fontStyle={node.text.fontStyle}
-                        textAnchor={textAnchor}
-                    >
-                        {textLayout.lines.map((line, i) => (
-                            <tspan
-                                key={i}
+            {node.text && textLayout && !isEditing && textLayout.lines.length > 0 && (() => {
+                const rawBgX =
+                    textAnchor === "middle"
+                        ? textX - textLayout.maxLineWidth / 2 - 4
+                        : textAnchor === "end"
+                          ? textX - textLayout.maxLineWidth - 4
+                          : textX - 4;
+                const clampedBgX = Math.max(textBounds.x, rawBgX);
+                const bgMaxW = Math.max(0, textBounds.x + textBounds.width - clampedBgX);
+                const bgWidth = Math.min(textLayout.maxLineWidth + 8, bgMaxW);
+
+                return (
+                    <g pointerEvents="none">
+                        <defs>
+                            <clipPath id={textClipId}>
+                                <rect
+                                    x={textBounds.x}
+                                    y={textBounds.y}
+                                    width={Math.max(0, textBounds.width)}
+                                    height={Math.max(0, textBounds.height)}
+                                />
+                            </clipPath>
+                        </defs>
+                        <g clipPath={`url(#${textClipId})`}>
+                            {node.text.backgroundColor &&
+                                node.text.backgroundColor !== "transparent" && (
+                                    <rect
+                                        x={clampedBgX}
+                                        y={textStartY - node.text.fontSize * 0.88 - 2}
+                                        width={bgWidth}
+                                        height={textLayout.totalHeight + 4}
+                                        rx={4}
+                                        fill={node.text.backgroundColor}
+                                    />
+                                )}
+                            <text
                                 x={textX}
-                                dy={i === 0 ? 0 : textLayout.lineHeightPx}
+                                y={textStartY}
+                                fill={node.text.color}
+                                fontFamily={node.text.fontFamily}
+                                fontSize={node.text.fontSize}
+                                fontWeight={node.text.fontWeight}
+                                fontStyle={node.text.fontStyle}
+                                textAnchor={textAnchor}
                             >
-                                {line || "\u00A0"}
-                            </tspan>
-                        ))}
-                    </text>
-                </g>
-            )}
+                                {textLayout.lines.map((line, i) => (
+                                    <tspan
+                                        key={i}
+                                        x={textX}
+                                        dy={i === 0 ? 0 : textLayout.lineHeightPx}
+                                    >
+                                        {line || "\u00A0"}
+                                    </tspan>
+                                ))}
+                            </text>
+                        </g>
+                    </g>
+                );
+            })()}
         </g>
     );
 });

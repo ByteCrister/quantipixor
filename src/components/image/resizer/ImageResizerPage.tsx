@@ -1,4 +1,4 @@
-import { Cpu, Layers, Lock, Sparkles } from "lucide-react";
+import { Cpu, Layers, Lock, Scaling } from "lucide-react";
 import { ToolPageHeader } from "@/components/image/shared/ToolPageHeader";
 import { ToolSeoSection } from "@/components/image/shared/ToolSeoSection";
 import ResizerWorkspace from "./client/ResizerWorkspace";
@@ -31,7 +31,7 @@ const GUARANTEES = [
       "All decoding, step scaling, WebAssembly encoding, and ZIP archiving remain completely inside local browser memory.",
   },
   {
-    icon: Sparkles,
+    icon: Scaling,
     title: "2× progressive step downscaling",
     description:
       "Multi-step resampling keeps icons, UI screenshots, and fine product textures crisp without moiré shimmer.",

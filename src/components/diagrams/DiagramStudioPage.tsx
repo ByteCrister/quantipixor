@@ -1,4 +1,4 @@
-import { Cpu, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { Cpu, DraftingCompass, Lock, ShieldCheck } from "lucide-react";
 import { DiagramStudio } from "@/components/diagrams/DiagramStudio";
 import { ToolPageHeader } from "@/components/image/shared/ToolPageHeader";
 import { ToolSeoSection } from "@/components/image/shared/ToolSeoSection";
@@ -36,7 +36,7 @@ const GUARANTEES = [
       "Visual diagrams, uploaded PNG/SVG assets, undo history, and SVG/PNG/PDF exports run directly in your browser with high-capacity IndexedDB persistence.",
   },
   {
-    icon: Sparkles,
+    icon: DraftingCompass,
     title: "Zero-drift canonical vector geometry",
     description:
       "Every shape, technical symbol, connector, and wrapped text block renders from the same vector scene model for consistent live editing and exports.",

@@ -266,6 +266,28 @@ function computePointsBounds(points: Point[]): Rect {
     };
 }
 
+export function isConnectorHidden(
+    connector: DiagramConnector,
+    nodes: Record<string, DiagramNode>
+): boolean {
+    if (connector.source.nodeId && nodes[connector.source.nodeId]?.hidden) {
+        return true;
+    }
+    if (connector.target.nodeId && nodes[connector.target.nodeId]?.hidden) {
+        return true;
+    }
+    return false;
+}
+
+function segmentAngleDeg(from: Point, to: Point, fallbackDir: Point): number {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    if (Math.hypot(dx, dy) < 0.01) {
+        return (Math.atan2(fallbackDir.y, fallbackDir.x) * 180) / Math.PI;
+    }
+    return (Math.atan2(dy, dx) * 180) / Math.PI;
+}
+
 export function routeConnector(
     connector: DiagramConnector,
     nodes: Record<string, DiagramNode>
@@ -332,14 +354,17 @@ export function routeConnector(
     const pn = points[points.length - 1];
     const pnPrev = points[points.length - 2] ?? pn;
 
+    const sv = connector.source.nodeId ? { x: start.nx, y: start.ny } : dirVector(start.dir);
+    const ev = connector.target.nodeId ? { x: -end.nx, y: -end.ny } : dirVector(end.dir);
+
     return {
         start,
         end,
         points,
         pathData,
         labelPoint: polylinePointAt(points, labelT),
-        startAngleDeg: (Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI,
-        endAngleDeg: (Math.atan2(pn.y - pnPrev.y, pn.x - pnPrev.x) * 180) / Math.PI,
+        startAngleDeg: segmentAngleDeg(p0, p1, sv),
+        endAngleDeg: segmentAngleDeg(pnPrev, pn, ev),
         bounds: computePointsBounds(points),
     };
 }

@@ -14,6 +14,7 @@ import QuantipixorIcon from "@/components/global/QuantipixorIcon";
 import { SOCIAL_LINKS } from "@/const/social-links.const";
 
 const productLinks = [
+  { label: "Document Compressor", href: "/document-compressor", prefetch: undefined },
   { label: "Batch Compressor", href: "/image/batch-compressor", prefetch: undefined },
   { label: "Documentation", href: "/help", prefetch: undefined },
 ] as const;

@@ -6,9 +6,9 @@ import {
   Code2,
   Copy,
   Download,
+  FileCheck2,
   FileText,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -114,7 +114,7 @@ ${safeHtml}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <Sparkles className="size-4 text-[#07CA6B]" aria-hidden="true" />
+              <FileCheck2 className="size-4 text-[#07CA6B]" aria-hidden="true" />
               Extracted document
             </CardTitle>
             <Badge variant="outline" className="font-mono text-[10px]">

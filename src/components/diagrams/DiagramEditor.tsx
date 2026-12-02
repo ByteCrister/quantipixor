@@ -114,6 +114,13 @@ export function DiagramEditor({
         textareaRef.current?.focus();
     };
 
+    const restoreCaret = (ta: HTMLTextAreaElement, nextStart: number, nextEnd = nextStart) => {
+        requestAnimationFrame(() => {
+            ta.selectionStart = Math.max(0, nextStart);
+            ta.selectionEnd = Math.max(0, nextEnd);
+        });
+    };
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         const ta = e.currentTarget;
@@ -124,9 +131,7 @@ export function DiagramEditor({
             e.preventDefault();
             const newVal = value.substring(0, start) + "    " + value.substring(end);
             onChange(newVal);
-            requestAnimationFrame(() => {
-                ta.selectionStart = ta.selectionEnd = start + 4;
-            });
+            restoreCaret(ta, start + 4);
             return;
         }
 
@@ -143,9 +148,7 @@ export function DiagramEditor({
                     stripped +
                     value.substring(lineStart + line.length);
                 onChange(newVal);
-                requestAnimationFrame(() => {
-                    ta.selectionStart = ta.selectionEnd = Math.max(start - removed, lineStart);
-                });
+                restoreCaret(ta, Math.max(start - removed, lineStart));
             }
             return;
         }
@@ -162,6 +165,8 @@ export function DiagramEditor({
                 newLine +
                 value.substring(lineStart + line.length);
             onChange(newVal);
+            const delta = isCommented ? -commentPrefix.length : commentPrefix.length;
+            restoreCaret(ta, Math.max(lineStart, start + delta));
             return;
         }
 
@@ -173,6 +178,7 @@ export function DiagramEditor({
             const insertAt = lineEnd === -1 ? value.length : lineEnd;
             const newVal = value.substring(0, insertAt) + "\n" + line + value.substring(insertAt);
             onChange(newVal);
+            restoreCaret(ta, start + line.length + 1);
             return;
         }
 
@@ -182,8 +188,10 @@ export function DiagramEditor({
             const lineEnd = value.indexOf("\n", start);
             if (lineEnd === -1) {
                 onChange(value.substring(0, Math.max(0, lineStart - 1)));
+                restoreCaret(ta, Math.max(0, lineStart - 1));
             } else {
                 onChange(value.substring(0, lineStart) + value.substring(lineEnd + 1));
+                restoreCaret(ta, lineStart);
             }
             return;
         }
@@ -193,12 +201,14 @@ export function DiagramEditor({
             const lineArr = value.split("\n");
             const curLineIdx = value.substring(0, start).split("\n").length - 1;
             if (curLineIdx === 0) return;
+            const prevLen = lineArr[curLineIdx - 1].length + 1;
             const swapped = [...lineArr];
             [swapped[curLineIdx - 1], swapped[curLineIdx]] = [
                 swapped[curLineIdx],
                 swapped[curLineIdx - 1],
             ];
             onChange(swapped.join("\n"));
+            restoreCaret(ta, Math.max(0, start - prevLen));
             return;
         }
 
@@ -207,12 +217,14 @@ export function DiagramEditor({
             const lineArr = value.split("\n");
             const curLineIdx = value.substring(0, start).split("\n").length - 1;
             if (curLineIdx >= lineArr.length - 1) return;
+            const nextLen = lineArr[curLineIdx + 1].length + 1;
             const swapped = [...lineArr];
             [swapped[curLineIdx], swapped[curLineIdx + 1]] = [
                 swapped[curLineIdx + 1],
                 swapped[curLineIdx],
             ];
             onChange(swapped.join("\n"));
+            restoreCaret(ta, start + nextLen);
             return;
         }
 
@@ -239,7 +251,7 @@ export function DiagramEditor({
         return (
             <div
                 className={cn(
-                    "flex h-full w-9 shrink-0 items-center justify-center border-r border-black/6 bg-[#0f172a] dark:border-white/8",
+                    "flex h-full w-full shrink-0 items-center justify-center border-b border-black/6 bg-[#0f172a] sm:w-9 sm:border-b-0 sm:border-r dark:border-white/8",
                     className
                 )}
             >
@@ -248,10 +260,10 @@ export function DiagramEditor({
                     onClick={() => onCollapsedChange?.(false)}
                     title="Show editor"
                     aria-label="Show editor"
-                    className="flex flex-col items-center gap-1 py-3 text-slate-500 transition-colors hover:text-[#60a5fa]"
+                    className="flex items-center gap-1.5 px-3 py-2 text-slate-300 transition-colors hover:text-[#60a5fa] sm:flex-col sm:px-0 sm:py-3"
                 >
                     <Code2 className="size-4" />
-                    <ChevronRight className="size-3" />
+                    <ChevronRight className="size-3 max-sm:rotate-90" />
                 </button>
             </div>
         );
@@ -262,14 +274,14 @@ export function DiagramEditor({
             <div
                 data-lenis-prevent
                 className={cn(
-                    "flex h-full min-w-0 flex-col overflow-hidden border-r border-black/6 dark:border-white/8",
+                    "flex h-full min-w-0 flex-col overflow-hidden border-b border-black/6 sm:border-b-0 sm:border-r dark:border-white/8",
                     className
                 )}
             >
                 <div className="flex shrink-0 items-center justify-between border-b border-white/8 bg-[#0f172a] px-3 py-2">
                     <div className="flex items-center gap-2">
-                        <Code2 className="size-3.5 text-[#60a5fa]/80" aria-hidden />
-                        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                        <Code2 className="size-3.5 text-[#60a5fa]" aria-hidden />
+                        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-300">
                             Editor
                         </span>
                         <span
@@ -291,7 +303,7 @@ export function DiagramEditor({
                                     type="button"
                                     onClick={copyCode}
                                     aria-label="Copy diagram code"
-                                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white/6 hover:text-slate-300"
+                                    className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/6 hover:text-white"
                                 >
                                     {copied ? (
                                         <Check className="size-3.5 text-emerald-400" />
@@ -309,7 +321,7 @@ export function DiagramEditor({
                                     type="button"
                                     onClick={clearCode}
                                     aria-label="Clear editor"
-                                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white/6 hover:text-slate-300"
+                                    className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/6 hover:text-white"
                                 >
                                     <Eraser className="size-3.5" />
                                 </button>
@@ -323,11 +335,12 @@ export function DiagramEditor({
                                     type="button"
                                     onClick={() => setShowShortcuts((v) => !v)}
                                     aria-label="Keyboard shortcuts"
+                                    aria-pressed={showShortcuts}
                                     className={cn(
                                         "rounded-lg p-1.5 transition-colors",
                                         showShortcuts
                                             ? "text-[#60a5fa]"
-                                            : "text-slate-500 hover:bg-white/6 hover:text-slate-300"
+                                            : "text-slate-300 hover:bg-white/6 hover:text-white"
                                     )}
                                 >
                                     <Keyboard className="size-3.5" />
@@ -343,7 +356,7 @@ export function DiagramEditor({
                                         type="button"
                                         onClick={() => onChange(defaultCode)}
                                         aria-label="Reset to default"
-                                        className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white/6 hover:text-slate-300"
+                                        className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/6 hover:text-white"
                                     >
                                         <RotateCcw className="size-3.5" />
                                     </button>
@@ -358,9 +371,9 @@ export function DiagramEditor({
                                     type="button"
                                     onClick={() => onCollapsedChange?.(true)}
                                     aria-label="Collapse editor"
-                                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white/6 hover:text-slate-300"
+                                    className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/6 hover:text-white"
                                 >
-                                    <ChevronLeft className="size-3.5" />
+                                    <ChevronLeft className="size-3.5 max-sm:rotate-90" />
                                 </button>
                             </TooltipTrigger>
                             <TooltipContent>Collapse editor</TooltipContent>
@@ -372,10 +385,10 @@ export function DiagramEditor({
                     <div className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-1.5 border-b border-white/6 bg-[#0c1222] p-3">
                         {EDITOR_SHORTCUTS.map(({ keys, desc }) => (
                             <div key={keys} className="flex items-center gap-2">
-                                <kbd className="shrink-0 rounded border border-white/10 bg-white/8 px-1 py-0.5 font-mono text-[9px] text-[#60a5fa]/90">
+                                <kbd className="shrink-0 rounded border border-white/15 bg-white/10 px-1 py-0.5 font-mono text-[9px] text-[#93c5fd]">
                                     {keys}
                                 </kbd>
-                                <span className="truncate text-[10px] text-slate-500">{desc}</span>
+                                <span className="truncate text-[10px] text-slate-300">{desc}</span>
                             </div>
                         ))}
                     </div>
@@ -383,7 +396,7 @@ export function DiagramEditor({
 
                 {showGoTo && (
                     <div className="flex shrink-0 items-center gap-2 border-b border-white/6 bg-[#0c1222] px-3 py-2">
-                        <label htmlFor="diagram-goto-line" className="text-xs text-slate-500">
+                        <label htmlFor="diagram-goto-line" className="text-xs text-slate-300">
                             Go to line:
                         </label>
                         <input
@@ -398,9 +411,10 @@ export function DiagramEditor({
                                 if (e.key === "Escape") {
                                     setShowGoTo(false);
                                     setGoToLine("");
+                                    textareaRef.current?.focus();
                                 }
                             }}
-                            className="w-16 rounded border border-[#1856FF]/30 bg-white/7 px-2 py-0.5 font-mono text-xs text-slate-200 outline-none"
+                            className="w-16 rounded border border-[#1856FF]/40 bg-white/10 px-2 py-0.5 font-mono text-xs text-slate-100 outline-none"
                             min={1}
                             max={lineCount}
                             placeholder={`1–${lineCount}`}
@@ -408,7 +422,7 @@ export function DiagramEditor({
                         <button
                             type="button"
                             onClick={jumpToLine}
-                            className="rounded bg-[#1856FF]/25 px-2 py-0.5 text-xs text-[#60a5fa]"
+                            className="rounded bg-[#1856FF] px-2 py-0.5 text-xs font-medium text-white"
                         >
                             Jump
                         </button>
@@ -418,7 +432,7 @@ export function DiagramEditor({
                 <div className="relative flex flex-1 overflow-hidden bg-[#0f172a] font-mono text-sm">
                     <div
                         ref={lineNumRef}
-                        className="shrink-0 select-none overflow-hidden whitespace-pre border-r border-white/6 bg-black/20 py-4 pl-3 pr-3 text-right text-[0.7rem] leading-5 text-slate-600"
+                        className="shrink-0 select-none overflow-hidden whitespace-pre border-r border-white/8 bg-black/25 pb-8 pl-3 pr-3 pt-4 text-right text-[0.7rem] leading-5 text-slate-400"
                         style={{ minWidth: "3rem" }}
                         aria-hidden
                     >
@@ -427,13 +441,14 @@ export function DiagramEditor({
                     <textarea
                         ref={textareaRef}
                         value={value}
+                        wrap="off"
                         onChange={(e) => onChange(e.target.value)}
                         onKeyDown={handleKeyDown}
                         spellCheck={false}
                         autoCapitalize="off"
                         autoCorrect="off"
                         aria-label="Diagram source code"
-                        className="flex-1 resize-none bg-transparent p-4 pl-3 text-[0.7rem] leading-5 text-slate-200 outline-none caret-[#60a5fa]"
+                        className="flex-1 resize-none overflow-auto whitespace-pre bg-transparent p-4 pl-3 text-[0.7rem] leading-5 text-slate-100 outline-none caret-[#60a5fa]"
                         style={{
                             fontFamily:
                                 "var(--font-jetbrains-mono), 'JetBrains Mono', 'Fira Code', monospace",
@@ -441,14 +456,14 @@ export function DiagramEditor({
                     />
                 </div>
 
-                <div className="flex shrink-0 items-center justify-between border-t border-white/6 bg-[#0f172a] px-3 py-1.5">
-                    <span className="font-mono text-[10px] text-slate-600">
+                <div className="flex shrink-0 items-center justify-between border-t border-white/8 bg-[#0f172a] px-3 py-1.5">
+                    <span className="font-mono text-[10px] text-slate-400">
                         {lineCount} lines · {value.length} chars
                     </span>
                     <button
                         type="button"
-                        onClick={() => setShowGoTo(true)}
-                        className="text-[10px] text-slate-600 transition-colors hover:text-[#60a5fa]/80"
+                        onClick={() => setShowGoTo((v) => !v)}
+                        className="text-[10px] text-slate-400 transition-colors hover:text-[#93c5fd]"
                     >
                         Ctrl+G · Go to line
                     </button>

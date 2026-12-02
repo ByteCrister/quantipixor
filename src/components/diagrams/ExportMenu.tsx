@@ -101,7 +101,10 @@ export function ExportMenu({ diagram, svgContent }: ExportMenuProps) {
             setOpen(false);
         };
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Escape") {
+                setOpen(false);
+                window.requestAnimationFrame(() => triggerRef.current?.focus());
+            }
         };
         document.addEventListener("mousedown", onDoc);
         window.addEventListener("keydown", onKey);
@@ -266,7 +269,7 @@ export function ExportMenu({ diagram, svgContent }: ExportMenuProps) {
                 size="sm"
                 className="h-8 shrink-0 gap-1.5 rounded-lg px-3 text-xs"
                 aria-expanded={open}
-                aria-haspopup="menu"
+                aria-haspopup="dialog"
                 aria-label="Export"
                 title="Export"
                 onClick={() => setOpen((v) => !v)}
@@ -281,11 +284,12 @@ export function ExportMenu({ diagram, svgContent }: ExportMenuProps) {
 
             <DropdownPortal open={open} anchorRef={triggerRef} width={280} align="end">
                 <div
-                    role="menu"
+                    role="dialog"
+                    aria-label="Export options"
                     className={cn(
-                        "overflow-hidden rounded-xl border p-2.5",
-                        "border-black/8 bg-[color-mix(in_srgb,var(--surface)_98%,transparent)] shadow-xl backdrop-blur-xl",
-                        "dark:border-white/10"
+                        "max-h-[min(80vh,30rem)] overflow-y-auto rounded-xl border p-2.5",
+                        "border-black/10 bg-[var(--surface)] shadow-xl",
+                        "dark:border-white/12"
                     )}
                 >
                     <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#141414]/45 dark:text-white/40">
@@ -321,6 +325,8 @@ export function ExportMenu({ diagram, svgContent }: ExportMenuProps) {
                                     <button
                                         key={s}
                                         type="button"
+                                        aria-pressed={options.scale === s}
+                                        aria-label={`Raster export scale ${s}x`}
                                         onClick={() => setOptions((o) => ({ ...o, scale: s }))}
                                         className={cn(
                                             "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold",
@@ -367,7 +373,6 @@ export function ExportMenu({ diagram, svgContent }: ExportMenuProps) {
                                 <button
                                     key={id}
                                     type="button"
-                                    role="menuitem"
                                     disabled={disabled || !canExportGraphics}
                                     onClick={() => exportAs(id)}
                                     className={cn(
@@ -399,7 +404,6 @@ export function ExportMenu({ diagram, svgContent }: ExportMenuProps) {
 
                         <button
                             type="button"
-                            role="menuitem"
                             disabled={disabled}
                             onClick={exportNativeJson}
                             className={cn(
@@ -430,7 +434,6 @@ export function ExportMenu({ diagram, svgContent }: ExportMenuProps) {
                             <div className="my-2 h-px bg-black/6 dark:bg-white/8" />
                             <button
                                 type="button"
-                                role="menuitem"
                                 disabled={disabled || !diagram.code.trim()}
                                 onClick={exportSource}
                                 className={cn(

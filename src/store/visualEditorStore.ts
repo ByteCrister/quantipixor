@@ -100,8 +100,8 @@ export const useVisualEditorStore = create<VisualEditorState>((set, get) => ({
     historyByDiagram: {},
     shapeSearchQuery: "",
     activeShapeCategory: "all",
-    shapeLibraryOpen: true,
-    inspectorOpen: true,
+    shapeLibraryOpen: typeof window !== "undefined" ? window.innerWidth >= 768 : true,
+    inspectorOpen: typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
     showMinimap: true,
     cropNodeId: null,
 

@@ -16,7 +16,6 @@ import React, {
 import { ChevronDown } from "lucide-react";
 import { motion, type Variants } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { useSafeReducedMotion } from "@/components/global/MotionUiWrappers";
 
 export interface NavDropdownProps {
   /** Optional stable ID prefix for aria-controls and panel labeling. */
@@ -45,8 +44,6 @@ export default function NavDropdown({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const isOpenRef = useRef(false);
-
-  const shouldReduceMotion = useSafeReducedMotion();
 
   useEffect(() => {
     isOpenRef.current = open;
@@ -116,37 +113,21 @@ export default function NavDropdown({
     }
   };
 
-  const panelVariants: Variants = shouldReduceMotion
-    ? {
-        closed: { opacity: 0, y: 0, scale: 1, transition: { duration: 0 } },
-        open: {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          transition: { duration: 0.16, ease: "easeOut" },
-        },
-        exit: {
-          opacity: 0,
-          y: 0,
-          scale: 1,
-          transition: { duration: 0.12, ease: "easeIn" },
-        },
-      }
-    : {
-        closed: { opacity: 0, y: 6, scale: 0.97, transition: { duration: 0 } },
-        open: {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          transition: { type: "spring", stiffness: 500, damping: 35 },
-        },
-        exit: {
-          opacity: 0,
-          y: 4,
-          scale: 0.97,
-          transition: { type: "spring", stiffness: 500, damping: 35 },
-        },
-      };
+  const panelVariants: Variants = {
+    closed: { opacity: 0, y: 6, scale: 0.97, transition: { duration: 0 } },
+    open: {
+      opacity: 1,
+      y: 0,
+      scale: 1,
+      transition: { type: "spring", stiffness: 500, damping: 35 },
+    },
+    exit: {
+      opacity: 0,
+      y: 4,
+      scale: 0.97,
+      transition: { type: "spring", stiffness: 500, damping: 35 },
+    },
+  };
 
   const isCollapsed = !open && !panelVisible;
 
@@ -175,11 +156,7 @@ export default function NavDropdown({
         <motion.span
           aria-hidden="true"
           animate={{ rotate: open ? 180 : 0 }}
-          transition={
-            shouldReduceMotion
-              ? { duration: 0.15, ease: "easeInOut" }
-              : { duration: 0.2, ease: "easeInOut" }
-          }
+          transition={{ duration: 0.2, ease: "easeInOut" }}
           className="flex items-center"
         >
           <ChevronDown className="h-3.5 w-3.5" />

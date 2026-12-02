@@ -210,14 +210,14 @@ export default function MobileNavDrawer({
       inert={!open}
       aria-hidden={!open}
       className={cn(
-        "fixed inset-0 z-50 transition-all duration-300 motion-reduce:transition-none md:hidden",
+        "fixed inset-0 z-50 transition-all duration-300 md:hidden",
         open ? "pointer-events-auto" : "pointer-events-none"
       )}
     >
       {/* Backdrop */}
       <div
         className={cn(
-          "absolute inset-0 overscroll-contain bg-black/30 backdrop-blur-sm transition-opacity duration-300 motion-reduce:transition-none dark:bg-black/50",
+          "absolute inset-0 overscroll-contain bg-black/30 backdrop-blur-sm transition-opacity duration-300 dark:bg-black/50",
           open ? "opacity-100" : "opacity-0"
         )}
         onClick={() => closeDrawer(true)}
@@ -229,7 +229,7 @@ export default function MobileNavDrawer({
         ref={panelRef}
         onClick={handlePanelClick}
         className={cn(
-          "absolute right-0 top-0 flex h-full w-80 flex-col backdrop-blur-2xl transition-transform duration-300 ease-out motion-reduce:transition-none",
+          "absolute right-0 top-0 flex h-full w-80 flex-col backdrop-blur-2xl transition-transform duration-300 ease-out",
           "bg-[color-mix(in_srgb,var(--surface)_98%,transparent)] border-l border-black/10 shadow-2xl",
           "dark:bg-[color-mix(in_srgb,var(--surface)_95%,transparent)] dark:border-white/10",
           open ? "translate-x-0" : "translate-x-full"

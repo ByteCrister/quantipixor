@@ -1,9 +1,9 @@
 export default function DiagramStudioLoading() {
     return (
-        <div className="flex h-[calc(100dvh-4.85rem)] min-h-[580px] flex-col overflow-hidden bg-[var(--background)]">
+        <div className="flex h-[calc(100vh-4.85rem)] min-h-[480px] flex-col overflow-hidden bg-[var(--background)]">
             <div className="flex min-h-0 flex-1 overflow-hidden">
                 <aside
-                    className="flex w-[216px] shrink-0 flex-col overflow-hidden border-r border-black/6 bg-[color-mix(in_srgb,var(--surface)_88%,transparent)] dark:border-white/8"
+                    className="hidden w-[216px] shrink-0 flex-col overflow-hidden border-r border-black/6 bg-[var(--surface)] lg:flex dark:border-white/8"
                 >
                     <div className="flex items-center justify-between border-b border-black/6 px-3 py-2.5 dark:border-white/8">
                         <span className="text-xs font-semibold uppercase tracking-widest text-[#141414]/35 dark:text-white/30">
@@ -35,7 +35,7 @@ export default function DiagramStudioLoading() {
                     </header>
 
                     <div className="flex min-h-0 flex-1 overflow-hidden">
-                        <div className="w-64 shrink-0 border-r border-black/6 p-3 dark:border-white/8">
+                        <div className="hidden w-64 shrink-0 border-r border-black/6 p-3 md:block dark:border-white/8">
                             <div className="mb-3 h-8 w-full animate-pulse rounded-lg bg-black/6 dark:bg-white/8" />
                             <div className="grid grid-cols-2 gap-2">
                                 {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -46,7 +46,7 @@ export default function DiagramStudioLoading() {
                         <div className="flex flex-1 items-center justify-center bg-[#f8fafd] p-8 dark:bg-[#0c0b10]">
                             <div className="h-56 w-3/4 max-w-md animate-pulse rounded-2xl bg-black/6 dark:bg-white/8" />
                         </div>
-                        <div className="w-68 shrink-0 border-l border-black/6 p-3 dark:border-white/8">
+                        <div className="hidden w-68 shrink-0 border-l border-black/6 p-3 lg:block dark:border-white/8">
                             <div className="space-y-3">
                                 {[1, 2, 3, 4].map((i) => (
                                     <div key={i} className="h-12 animate-pulse rounded-lg bg-black/6 dark:bg-white/8" />

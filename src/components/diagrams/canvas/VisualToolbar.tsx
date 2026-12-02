@@ -32,6 +32,7 @@ import {
     SlidersHorizontal,
 } from "lucide-react";
 import type { VisualDiagramDocument } from "@/types/diagram.types";
+import { useDiagramStore } from "@/store/diagramStore";
 import { useVisualEditorStore, type CanvasToolMode } from "@/store/visualEditorStore";
 import {
     alignNodesInDocument,
@@ -39,6 +40,7 @@ import {
     distributeNodesInDocument,
     duplicateNodesInDocument,
     groupNodesInDocument,
+    hasMutableSelection,
     reorderNodesInDocument,
     toggleLockOnSelection,
     ungroupNodesInDocument,
@@ -85,6 +87,7 @@ export function VisualToolbar({
     const clearSelection = useVisualEditorStore((s) => s.clearSelection);
     const setShowMinimap = useVisualEditorStore((s) => s.setShowMinimap);
     const setInspectorOpen = useVisualEditorStore((s) => s.setInspectorOpen);
+    const setShapeLibraryOpen = useVisualEditorStore((s) => s.setShapeLibraryOpen);
     const pushHistorySnapshot = useVisualEditorStore((s) => s.pushHistorySnapshot);
     const undoDocument = useVisualEditorStore((s) => s.undoDocument);
     const redoDocument = useVisualEditorStore((s) => s.redoDocument);
@@ -93,6 +96,7 @@ export function VisualToolbar({
     const canRedo = (historyBucket?.future.length ?? 0) > 0;
     const hasNodes = selectedNodeIds.length > 0;
     const hasAnySel = hasNodes || selectedConnectorIds.length > 0;
+    const hasMutable = hasMutableSelection(doc, selectedNodeIds, selectedConnectorIds);
     const isGrouped = selectedNodeIds.some((id) => !!doc.nodes[id]?.groupId);
     const allLocked =
         hasAnySel &&
@@ -111,12 +115,20 @@ export function VisualToolbar({
         e.target.value = "";
         if (!file) return;
         try {
-            const asset = await ingestImageFileAsAsset(file, doc.assets);
+            const snapshot =
+                useDiagramStore.getState().diagrams.find((d) => d.id === diagramId)?.visual ?? doc;
+            const asset = await ingestImageFileAsAsset(file, snapshot.assets);
+            const latest =
+                useDiagramStore.getState().diagrams.find((d) => d.id === diagramId)?.visual ?? doc;
+            const svgEl = document.querySelector('[data-diagram-studio-root] svg[role="application"]');
+            const rect = svgEl?.getBoundingClientRect();
+            const centerX = rect ? rect.width / 2 : 240;
+            const centerY = rect ? rect.height / 2 : 180;
             const scale = Math.min(1, 320 / asset.naturalWidth);
             const w = Math.max(60, Math.round(asset.naturalWidth * scale));
             const h = Math.max(40, Math.round(asset.naturalHeight * scale));
-            const x = Math.round((320 - doc.viewport.x) / doc.viewport.zoom);
-            const y = Math.round((220 - doc.viewport.y) / doc.viewport.zoom);
+            const x = Math.round((centerX - latest.viewport.x) / latest.viewport.zoom - w / 2);
+            const y = Math.round((centerY - latest.viewport.y) / latest.viewport.zoom - h / 2);
             const imgNode = createImageNode({
                 assetId: asset.id,
                 name: asset.name,
@@ -125,13 +137,13 @@ export function VisualToolbar({
                 width: w,
                 height: h,
             });
-            pushHistorySnapshot(diagramId, doc);
+            pushHistorySnapshot(diagramId, latest);
             onCommitDocument(
                 {
-                    ...doc,
-                    assets: { ...doc.assets, [asset.id]: asset },
-                    nodes: { ...doc.nodes, [imgNode.id]: imgNode },
-                    nodeOrder: [...doc.nodeOrder, imgNode.id],
+                    ...latest,
+                    assets: { ...latest.assets, [asset.id]: asset },
+                    nodes: { ...latest.nodes, [imgNode.id]: imgNode },
+                    nodeOrder: [...latest.nodeOrder, imgNode.id],
                 },
                 false
             );
@@ -151,18 +163,38 @@ export function VisualToolbar({
         onCommitDocument(nextDoc, false);
     };
 
+    const handleToolbarKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+        const buttons = Array.from(
+            e.currentTarget.querySelectorAll<HTMLButtonElement>("button")
+        );
+        if (buttons.length === 0) return;
+        const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        if (idx < 0) return;
+        e.preventDefault();
+        const nextIdx =
+            e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? buttons.length - 1
+                  : (idx + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) %
+                    buttons.length;
+        buttons[nextIdx].focus();
+    };
+
     return (
         <TooltipProvider delayDuration={250}>
             <div
                 role="toolbar"
                 aria-label="Diagram canvas tools"
+                onKeyDown={handleToolbarKeyDown}
                 className={cn(
-                    "z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5",
-                    "border-black/6 bg-[color-mix(in_srgb,var(--surface)_90%,transparent)] backdrop-blur-md",
+                    "z-20 flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b px-3 py-1.5 [scrollbar-width:none]",
+                    "border-black/6 bg-[var(--surface)]",
                     "dark:border-white/8"
                 )}
             >
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                     <div role="group" aria-label="Pointer tools" className="flex items-center gap-0.5 rounded-lg border border-black/8 bg-black/[0.02] p-0.5 dark:border-white/10 dark:bg-white/[0.03]">
                         {tools.map((t) => {
                             const Icon = t.icon;
@@ -184,6 +216,7 @@ export function VisualToolbar({
                         type="file"
                         accept="image/*"
                         onChange={handleImageUpload}
+                        tabIndex={-1}
                         className="sr-only"
                         aria-label="Upload image file"
                     />
@@ -232,16 +265,38 @@ export function VisualToolbar({
                                     <ToolbarIconBtn
                                         icon={ArrowUpToLine}
                                         label="Bring to front"
-                                        onClick={() =>
-                                            runMutation(reorderNodesInDocument(doc, selectedNodeIds, "front"))
-                                        }
+                                        onClick={() => {
+                                            const next = reorderNodesInDocument(
+                                                doc,
+                                                selectedNodeIds,
+                                                "front"
+                                            );
+                                            if (
+                                                next.nodeOrder.some(
+                                                    (id, i) => id !== doc.nodeOrder[i]
+                                                )
+                                            ) {
+                                                runMutation(next);
+                                            }
+                                        }}
                                     />
                                     <ToolbarIconBtn
                                         icon={ArrowDownToLine}
                                         label="Send to back"
-                                        onClick={() =>
-                                            runMutation(reorderNodesInDocument(doc, selectedNodeIds, "back"))
-                                        }
+                                        onClick={() => {
+                                            const next = reorderNodesInDocument(
+                                                doc,
+                                                selectedNodeIds,
+                                                "back"
+                                            );
+                                            if (
+                                                next.nodeOrder.some(
+                                                    (id, i) => id !== doc.nodeOrder[i]
+                                                )
+                                            ) {
+                                                runMutation(next);
+                                            }
+                                        }}
                                     />
                                 </>
                             )}
@@ -272,7 +327,9 @@ export function VisualToolbar({
                             <ToolbarIconBtn
                                 icon={Trash2}
                                 label="Delete (Del)"
+                                disabled={!hasMutable}
                                 onClick={() => {
+                                    if (!hasMutable) return;
                                     runMutation(
                                         deleteSelectionFromDocument(
                                             doc,
@@ -330,7 +387,8 @@ export function VisualToolbar({
                                                 distributeNodesInDocument(doc, selectedNodeIds, "horizontal")
                                             )
                                         }
-                                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-[#141414]/65 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:text-white/60 dark:hover:text-[#7ab0ff]"
+                                        aria-label="Distribute horizontally"
+                                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-[#141414]/65 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:text-white/65 dark:hover:text-[#7ab0ff]"
                                         title="Distribute horizontally"
                                     >
                                         Dist H
@@ -342,7 +400,8 @@ export function VisualToolbar({
                                                 distributeNodesInDocument(doc, selectedNodeIds, "vertical")
                                             )
                                         }
-                                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-[#141414]/65 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:text-white/60 dark:hover:text-[#7ab0ff]"
+                                        aria-label="Distribute vertically"
+                                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-[#141414]/65 hover:bg-[#1856FF]/8 hover:text-[#1856FF] dark:text-white/65 dark:hover:text-[#7ab0ff]"
                                         title="Distribute vertically"
                                     >
                                         Dist V
@@ -353,7 +412,7 @@ export function VisualToolbar({
                     )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="ml-auto flex shrink-0 items-center gap-1">
                     <ToolbarIconBtn
                         icon={Grid3X3}
                         label="Toggle grid"
@@ -364,7 +423,7 @@ export function VisualToolbar({
                                     ...doc,
                                     canvas: { ...doc.canvas, showGrid: !doc.canvas.showGrid },
                                 },
-                                false
+                                true
                             )
                         }
                     />
@@ -378,7 +437,7 @@ export function VisualToolbar({
                                     ...doc,
                                     canvas: { ...doc.canvas, snapToGrid: !doc.canvas.snapToGrid },
                                 },
-                                false
+                                true
                             )
                         }
                     />
@@ -396,8 +455,9 @@ export function VisualToolbar({
                     <button
                         type="button"
                         onClick={() => onViewportChange({ ...doc.viewport, zoom: 1 })}
+                        aria-label="Reset zoom to 100%"
                         title="Reset zoom to 100% (Ctrl+1)"
-                        className="min-w-12 rounded-lg border border-black/8 bg-black/[0.02] px-1.5 py-1 text-center font-mono text-[11px] text-[#141414]/75 hover:border-[#1856FF]/30 hover:text-[#1856FF] dark:border-white/10 dark:text-white/70"
+                        className="min-w-12 rounded-lg border border-black/8 bg-black/[0.02] px-1.5 py-1 text-center font-mono text-[11px] text-[#141414]/75 hover:border-[#1856FF]/30 hover:text-[#1856FF] dark:border-white/10 dark:text-white/75"
                     >
                         {Math.round(doc.viewport.zoom * 100)}%
                     </button>
@@ -426,7 +486,17 @@ export function VisualToolbar({
                         icon={SlidersHorizontal}
                         label="Toggle inspector"
                         pressed={inspectorOpen}
-                        onClick={() => setInspectorOpen(!inspectorOpen)}
+                        onClick={() => {
+                            const nextOpen = !inspectorOpen;
+                            if (
+                                nextOpen &&
+                                typeof window !== "undefined" &&
+                                window.innerWidth < 1024
+                            ) {
+                                setShapeLibraryOpen(false);
+                            }
+                            setInspectorOpen(nextOpen);
+                        }}
                     />
                 </div>
             </div>

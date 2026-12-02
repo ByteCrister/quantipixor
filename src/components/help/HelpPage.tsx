@@ -16,7 +16,9 @@ import {
     MonitorSmartphone,
     Folder,
     Image as ImgIcon,
-    Sparkles,
+    BookOpen,
+    Tag,
+    Type,
     Shield,
     Globe,
     CheckCircle2,
@@ -83,7 +85,7 @@ const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => 
         transition={{ duration: 0.4 }}
         className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-linear-to-r from-blue-50 to-indigo-50 px-4 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-blue-700 shadow-sm dark:border-blue-800/30 dark:from-blue-950/40 dark:to-indigo-950/40 dark:text-blue-300"
     >
-        <Sparkles size={12} className="text-blue-500 dark:text-blue-400" />
+        <Tag size={12} className="text-blue-500 dark:text-blue-400" />
         {children}
     </motion.span>
 );
@@ -251,7 +253,7 @@ const CONFIG_TABLE = [
         range: "any string",
         default: '"image"',
         desc: "Prefix for output files (image-1.jpg)",
-        icon: Sparkles,
+        icon: Type,
     },
     {
         setting: "Max file size",
@@ -734,7 +736,7 @@ export default function HelpPage() {
                         transition={{ delay: 0.2, duration: 0.5 }}
                         className="mb-4 inline-flex items-center gap-2 rounded-full bg-linear-to-r from-blue-500/10 to-indigo-500/10 px-4 py-1.5 text-sm font-medium text-blue-700 backdrop-blur-sm dark:from-blue-400/10 dark:to-indigo-400/10 dark:text-blue-300"
                     >
-                        <Sparkles size={16} />
+                        <BookOpen size={16} />
                         <span>Quantipixor Help Center</span>
                     </motion.div>
 

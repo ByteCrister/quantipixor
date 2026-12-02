@@ -2,12 +2,10 @@
 
 // Client boundary: progressive enhancement for react-type-animation.
 // Server-rendered initial text is passed via `children` so it appears in the
-// initial HTML response before hydration, remains readable if JS fails, and
-// stays static when prefers-reduced-motion is enabled.
+// initial HTML response before hydration and remains readable if JS fails.
 
 import { type ReactNode, useSyncExternalStore } from "react";
 import { TypeAnimation } from "react-type-animation";
-import { useSafeReducedMotion } from "@/components/global/MotionUiWrappers";
 
 type TypeSequence = Array<
   string | number | ((element: HTMLElement | null) => void | Promise<void>)
@@ -41,9 +39,8 @@ export function HeroTypewriter({
   className,
 }: HeroTypewriterProps) {
   const hydrated = useHasHydrated();
-  const shouldReduceMotion = useSafeReducedMotion();
 
-  if (!hydrated || shouldReduceMotion) {
+  if (!hydrated) {
     return <span className={className}>{children}</span>;
   }
 

@@ -1,13 +1,14 @@
 import type { DiagramExportOptions, Rect, VisualDiagramDocument } from "../visualTypes";
 import { getNodeAABB } from "../geometry/math";
-import { routeConnector } from "../geometry/connectors";
+import { routeConnector, isConnectorHidden } from "../geometry/connectors";
 import { buildArrowheadShape } from "../geometry/arrowheads";
 import { buildShapePrimitives, getShapeTextBounds } from "../shapes/registry";
-import { layoutWrappedText } from "../geometry/textLayout";
+import { layoutWrappedText, measureConnectorLabelSize } from "../geometry/textLayout";
 import {
     computeImageRenderLayout,
     getStrokeDasharray,
     resolveColorRole,
+    resolvePrimitiveStroke,
 } from "../shapes/styleUtils";
 import type { VectorPrimitive } from "../shapes/types";
 
@@ -55,7 +56,7 @@ export function computeDocumentContentBounds(
 
     for (const cid of doc.connectorOrder) {
         const c = doc.connectors[cid];
-        if (!c) continue;
+        if (!c || isConnectorHidden(c, doc.nodes)) continue;
         const routed = routeConnector(c, doc.nodes);
         const padConn = c.style.strokeWidth * 3 + 8;
         minX = Math.min(minX, routed.bounds.x - padConn);
@@ -63,8 +64,7 @@ export function computeDocumentContentBounds(
         maxX = Math.max(maxX, routed.bounds.x + routed.bounds.width + padConn);
         maxY = Math.max(maxY, routed.bounds.y + routed.bounds.height + padConn);
         if (c.label && c.label.content.trim()) {
-            const lw = Math.max(32, c.label.content.length * c.label.fontSize * 0.62 + 16);
-            const lh = c.label.fontSize + 10;
+            const { width: lw, height: lh } = measureConnectorLabelSize(c.label);
             minX = Math.min(minX, routed.labelPoint.x - lw / 2 - 4);
             minY = Math.min(minY, routed.labelPoint.y - lh / 2 - 4);
             maxX = Math.max(maxX, routed.labelPoint.x + lw / 2 + 4);
@@ -85,14 +85,10 @@ export function computeDocumentContentBounds(
 }
 
 function serializePrimitive(p: VectorPrimitive, nodeStyle: VisualDiagramDocument["nodes"][string]["style"]): string {
-    const baseStrokeW = nodeStyle.strokeStyle === "none" ? 0 : nodeStyle.strokeWidth;
     const fillRes = resolveColorRole(p.fill ?? "none", nodeStyle, "none");
-    const strokeRes = resolveColorRole(p.stroke ?? "none", nodeStyle, "none");
-    const sw = strokeRes.color === "none" ? 0 : Math.max(0.75, baseStrokeW * (p.strokeWidthScale ?? 1));
-    const dash =
-        strokeRes.color === "none"
-            ? undefined
-            : getStrokeDasharray(nodeStyle.strokeStyle, sw, p.strokeDasharray);
+    const strokeRes = resolvePrimitiveStroke(p, nodeStyle);
+    const sw = strokeRes.strokeWidth;
+    const dash = strokeRes.dash;
 
     const fillOpacity = p.fillOpacity ?? fillRes.opacity;
     const attrs: string[] = [`fill="${escapeXml(fillRes.color)}"`];
@@ -245,14 +241,17 @@ export function exportVisualDocumentToSvg(
                 }
 
                 if (node.text.backgroundColor && node.text.backgroundColor !== "transparent") {
-                    const bgX =
+                    const rawX =
                         textAnchor === "middle"
                             ? textX - layout.maxLineWidth / 2 - 4
                             : textAnchor === "end"
                               ? textX - layout.maxLineWidth - 4
                               : textX - 4;
+                    const clampedX = Math.max(textBounds.x, rawX);
+                    const maxW = Math.max(0, textBounds.x + textBounds.width - clampedX);
+                    const bgW = Math.min(layout.maxLineWidth + 8, maxW);
                     nodeParts.push(
-                        `<rect x="${Math.max(textBounds.x, bgX)}" y="${textStartY - node.text.fontSize * 0.88 - 2}" width="${layout.maxLineWidth + 8}" height="${layout.totalHeight + 4}" rx="4" fill="${escapeXml(node.text.backgroundColor)}" />`
+                        `<rect x="${clampedX}" y="${textStartY - node.text.fontSize * 0.88 - 2}" width="${bgW}" height="${layout.totalHeight + 4}" rx="4" fill="${escapeXml(node.text.backgroundColor)}" />`
                     );
                 }
 
@@ -273,9 +272,11 @@ export function exportVisualDocumentToSvg(
         );
     }
 
+    const hollowFill = bgColor ?? "#ffffff";
+
     for (const cid of doc.connectorOrder) {
         const conn = doc.connectors[cid];
-        if (!conn) continue;
+        if (!conn || isConnectorHidden(conn, doc.nodes)) continue;
         const routed = routeConnector(conn, doc.nodes);
         const sw = conn.style.strokeWidth;
         const stroke = conn.style.stroke;
@@ -294,7 +295,7 @@ export function exportVisualDocumentToSvg(
             if (!shape) continue;
             if (shape.kind === "polygon" && shape.points) {
                 parts.push(
-                    `<polygon points="${shape.points.map((p) => `${p.x},${p.y}`).join(" ")}" fill="${shape.filled ? escapeXml(stroke) : "#ffffff"}" stroke="${escapeXml(stroke)}" stroke-width="${Math.max(1.2, sw * 0.8)}" stroke-linejoin="round" />`
+                    `<polygon points="${shape.points.map((p) => `${p.x},${p.y}`).join(" ")}" fill="${shape.filled ? escapeXml(stroke) : escapeXml(hollowFill)}" stroke="${escapeXml(stroke)}" stroke-width="${Math.max(1.2, sw * 0.8)}" stroke-linejoin="round" />`
                 );
             } else if (shape.kind === "polyline" && shape.points) {
                 parts.push(
@@ -313,8 +314,7 @@ export function exportVisualDocumentToSvg(
 
         if (conn.label && conn.label.content.trim()) {
             const label = conn.label;
-            const lw = Math.max(32, label.content.length * label.fontSize * 0.62 + 16);
-            const lh = label.fontSize + 10;
+            const { width: lw, height: lh } = measureConnectorLabelSize(label);
             parts.push(
                 `<g transform="translate(${routed.labelPoint.x}, ${routed.labelPoint.y})"><rect x="${-lw / 2}" y="${-lh / 2}" width="${lw}" height="${lh}" rx="5" fill="${escapeXml(label.backgroundColor || "#ffffff")}" stroke="#cbd5e1" stroke-width="1" /><text x="0" y="${label.fontSize * 0.35}" text-anchor="middle" font-family="${escapeXml(label.fontFamily)}" font-size="${label.fontSize}" font-weight="${label.fontWeight}" fill="${escapeXml(label.color)}">${escapeXml(label.content)}</text></g>`
             );

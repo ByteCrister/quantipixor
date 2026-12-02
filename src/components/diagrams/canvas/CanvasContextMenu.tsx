@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
     Copy,
     Scissors,
@@ -18,14 +19,16 @@ import {
 import type { VisualDiagramDocument } from "@/types/diagram.types";
 import { useVisualEditorStore } from "@/store/visualEditorStore";
 import {
+    createClipboardFromSelection,
     deleteSelectionFromDocument,
     duplicateNodesInDocument,
     groupNodesInDocument,
+    hasMutableSelection,
+    pasteClipboardIntoDocument,
     reorderNodesInDocument,
     toggleLockOnSelection,
     ungroupNodesInDocument,
 } from "@/lib/diagrams/operations";
-import { createDiagramId } from "@/lib/diagrams/id";
 import { cn } from "@/lib/utils";
 
 interface CanvasContextMenuProps {
@@ -51,39 +54,77 @@ export function CanvasContextMenu({
 
     const pushHistorySnapshot = useVisualEditorStore((s) => s.pushHistorySnapshot);
     const setSelection = useVisualEditorStore((s) => s.setSelection);
-    const setSelectedNodes = useVisualEditorStore((s) => s.setSelectedNodes);
     const clearSelection = useVisualEditorStore((s) => s.clearSelection);
     const setClipboard = useVisualEditorStore((s) => s.setClipboard);
     const setEditingNodeId = useVisualEditorStore((s) => s.setEditingNodeId);
     const setEditingConnectorId = useVisualEditorStore((s) => s.setEditingConnectorId);
     const setCropNodeId = useVisualEditorStore((s) => s.setCropNodeId);
+    const prevFocusRef = useRef<HTMLElement | null>(null);
 
     useEffect(() => {
         if (!position) return;
-        const onPointer = (e: MouseEvent) => {
-            if (!menuRef.current?.contains(e.target as Node)) onClose();
+        prevFocusRef.current = document.activeElement as HTMLElement | null;
+        const onPointer = (e: PointerEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (menuRef.current?.contains(target)) return;
+            if (target?.closest("[data-diagram-studio-root] svg")) {
+                e.stopPropagation();
+            }
+            onClose();
         };
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") onClose();
+            if (e.key === "Escape") {
+                e.stopPropagation();
+                onClose();
+                window.requestAnimationFrame(() => prevFocusRef.current?.focus?.());
+            }
         };
-        window.addEventListener("mousedown", onPointer);
+        const raf = window.requestAnimationFrame(() => {
+            const firstItem = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+            firstItem?.focus();
+        });
+        window.addEventListener("pointerdown", onPointer, true);
         window.addEventListener("keydown", onKey);
         return () => {
-            window.removeEventListener("mousedown", onPointer);
+            window.cancelAnimationFrame(raf);
+            window.removeEventListener("pointerdown", onPointer, true);
             window.removeEventListener("keydown", onKey);
         };
     }, [onClose, position]);
 
-    if (!position) return null;
+    useLayoutEffect(() => {
+        if (!position) return;
+        const el = menuRef.current;
+        if (!el) return;
+        el.style.visibility = "hidden";
+        const rect = el.getBoundingClientRect();
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const margin = 8;
+        const width = rect.width || 208;
+        const height = rect.height || 120;
+        const left =
+            position.x + width + margin > vw
+                ? Math.max(margin, position.x - width)
+                : Math.max(margin, position.x);
+        const top =
+            position.y + height + margin > vh
+                ? Math.max(margin, position.y - Math.min(height, position.y - margin))
+                : Math.max(margin, position.y);
+        el.style.left = `${left}px`;
+        el.style.top = `${top}px`;
+        el.style.maxHeight = `${Math.max(120, vh - margin * 2)}px`;
+        el.style.visibility = "visible";
+    }, [position, selectedNodeIds, selectedConnectorIds, clipboard]);
 
-    const clampedX = Math.min(position.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 210);
-    const clampedY = Math.min(position.y, (typeof window !== "undefined" ? window.innerHeight : 800) - 340);
+    if (!position || typeof document === "undefined") return null;
 
     const hasNodes = selectedNodeIds.length > 0;
     const hasConns = selectedConnectorIds.length > 0;
     const singleNode = selectedNodeIds.length === 1 ? doc.nodes[selectedNodeIds[0]] : null;
     const singleConn = selectedConnectorIds.length === 1 ? doc.connectors[selectedConnectorIds[0]] : null;
     const isGrouped = selectedNodeIds.some((id) => !!doc.nodes[id]?.groupId);
+    const hasMutable = hasMutableSelection(doc, selectedNodeIds, selectedConnectorIds);
     const allLocked =
         (hasNodes || hasConns) &&
         selectedNodeIds.every((id) => doc.nodes[id]?.locked) &&
@@ -94,17 +135,39 @@ export function CanvasContextMenu({
         onClose();
     };
 
-    return (
+    return createPortal(
         <div
             ref={menuRef}
+            data-canvas-context-menu
+            data-lenis-prevent
             role="menu"
             aria-label="Canvas context menu"
+            onKeyDown={(e) => {
+                const items = Array.from(
+                    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+                );
+                if (items.length === 0) return;
+                const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+                if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    items[(idx + 1) % items.length].focus();
+                } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    items[(idx - 1 + items.length) % items.length].focus();
+                } else if (e.key === "Home") {
+                    e.preventDefault();
+                    items[0].focus();
+                } else if (e.key === "End") {
+                    e.preventDefault();
+                    items[items.length - 1].focus();
+                }
+            }}
             className={cn(
-                "fixed z-50 w-52 overflow-hidden rounded-xl border p-1.5 shadow-2xl",
-                "border-black/10 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] backdrop-blur-xl",
+                "fixed z-[9999] w-52 overflow-y-auto rounded-xl border p-1.5 shadow-2xl",
+                "border-black/10 bg-[var(--surface)]",
                 "dark:border-white/12"
             )}
-            style={{ left: Math.max(8, clampedX), top: Math.max(8, clampedY) }}
+            style={{ left: position.x, top: position.y, visibility: "hidden" }}
         >
             {singleNode && singleNode.text && !singleNode.locked && (
                 <MenuItem
@@ -150,14 +213,8 @@ export function CanvasContextMenu({
                         shortcut="Ctrl+C"
                         onClick={() =>
                             runAction(() => {
-                                const nodesToCopy = selectedNodeIds
-                                    .map((id) => doc.nodes[id])
-                                    .filter(Boolean);
-                                setClipboard({
-                                    nodes: nodesToCopy,
-                                    connectors: [],
-                                    assets: doc.assets,
-                                });
+                                const payload = createClipboardFromSelection(doc, selectedNodeIds);
+                                if (payload) setClipboard(payload);
                             })
                         }
                     />
@@ -167,20 +224,28 @@ export function CanvasContextMenu({
                         shortcut="Ctrl+X"
                         onClick={() =>
                             runAction(() => {
-                                const nodesToCopy = selectedNodeIds
-                                    .map((id) => doc.nodes[id])
-                                    .filter(Boolean);
-                                setClipboard({
-                                    nodes: nodesToCopy,
-                                    connectors: [],
-                                    assets: doc.assets,
-                                });
-                                pushHistorySnapshot(diagramId, doc);
-                                onCommitDocument(
-                                    deleteSelectionFromDocument(doc, selectedNodeIds, []),
-                                    false
-                                );
-                                clearSelection();
+                                const payload = createClipboardFromSelection(doc, selectedNodeIds);
+                                if (payload) {
+                                    setClipboard(payload);
+                                    if (
+                                        hasMutableSelection(
+                                            doc,
+                                            selectedNodeIds,
+                                            selectedConnectorIds
+                                        )
+                                    ) {
+                                        pushHistorySnapshot(diagramId, doc);
+                                        onCommitDocument(
+                                            deleteSelectionFromDocument(
+                                                doc,
+                                                selectedNodeIds,
+                                                selectedConnectorIds
+                                            ),
+                                            false
+                                        );
+                                        clearSelection();
+                                    }
+                                }
                             })
                         }
                     />
@@ -195,27 +260,9 @@ export function CanvasContextMenu({
                     onClick={() =>
                         runAction(() => {
                             pushHistorySnapshot(diagramId, doc);
-                            const nextNodes = { ...doc.nodes };
-                            const nextOrder = [...doc.nodeOrder];
-                            const newIds: string[] = [];
-                            for (const n of clipboard.nodes) {
-                                const nid = createDiagramId("node");
-                                nextNodes[nid] = {
-                                    ...n,
-                                    id: nid,
-                                    x: n.x + 28,
-                                    y: n.y + 28,
-                                    groupId: undefined,
-                                    locked: false,
-                                };
-                                nextOrder.push(nid);
-                                newIds.push(nid);
-                            }
-                            onCommitDocument(
-                                { ...doc, nodes: nextNodes, nodeOrder: nextOrder },
-                                false
-                            );
-                            setSelectedNodes(newIds);
+                            const pasted = pasteClipboardIntoDocument(doc, clipboard, 28);
+                            onCommitDocument(pasted.doc, false);
+                            setSelection(pasted.newNodeIds, pasted.newConnectorIds);
                         })
                     }
                 />
@@ -229,11 +276,11 @@ export function CanvasContextMenu({
                         label="Bring to Front"
                         onClick={() =>
                             runAction(() => {
-                                pushHistorySnapshot(diagramId, doc);
-                                onCommitDocument(
-                                    reorderNodesInDocument(doc, selectedNodeIds, "front"),
-                                    false
-                                );
+                                const next = reorderNodesInDocument(doc, selectedNodeIds, "front");
+                                if (next.nodeOrder.some((id, idx) => id !== doc.nodeOrder[idx])) {
+                                    pushHistorySnapshot(diagramId, doc);
+                                    onCommitDocument(next, false);
+                                }
                             })
                         }
                     />
@@ -242,11 +289,11 @@ export function CanvasContextMenu({
                         label="Send to Back"
                         onClick={() =>
                             runAction(() => {
-                                pushHistorySnapshot(diagramId, doc);
-                                onCommitDocument(
-                                    reorderNodesInDocument(doc, selectedNodeIds, "back"),
-                                    false
-                                );
+                                const next = reorderNodesInDocument(doc, selectedNodeIds, "back");
+                                if (next.nodeOrder.some((id, idx) => id !== doc.nodeOrder[idx])) {
+                                    pushHistorySnapshot(diagramId, doc);
+                                    onCommitDocument(next, false);
+                                }
                             })
                         }
                     />
@@ -274,8 +321,11 @@ export function CanvasContextMenu({
                     shortcut="Ctrl+Shift+G"
                     onClick={() =>
                         runAction(() => {
-                            pushHistorySnapshot(diagramId, doc);
-                            onCommitDocument(ungroupNodesInDocument(doc, selectedNodeIds), false);
+                            const next = ungroupNodesInDocument(doc, selectedNodeIds);
+                            if (next !== doc) {
+                                pushHistorySnapshot(diagramId, doc);
+                                onCommitDocument(next, false);
+                            }
                         })
                     }
                 />
@@ -297,36 +347,41 @@ export function CanvasContextMenu({
                             })
                         }
                     />
-                    <div className="my-1 h-px bg-black/6 dark:bg-white/8" />
-                    <MenuItem
-                        icon={Trash2}
-                        label="Delete"
-                        shortcut="Del"
-                        danger
-                        onClick={() =>
-                            runAction(() => {
-                                pushHistorySnapshot(diagramId, doc);
-                                onCommitDocument(
-                                    deleteSelectionFromDocument(
-                                        doc,
-                                        selectedNodeIds,
-                                        selectedConnectorIds
-                                    ),
-                                    false
-                                );
-                                clearSelection();
-                            })
-                        }
-                    />
+                    {hasMutable && (
+                        <>
+                            <div className="my-1 h-px bg-black/6 dark:bg-white/8" />
+                            <MenuItem
+                                icon={Trash2}
+                                label="Delete"
+                                shortcut="Del"
+                                danger
+                                onClick={() =>
+                                    runAction(() => {
+                                        pushHistorySnapshot(diagramId, doc);
+                                        onCommitDocument(
+                                            deleteSelectionFromDocument(
+                                                doc,
+                                                selectedNodeIds,
+                                                selectedConnectorIds
+                                            ),
+                                            false
+                                        );
+                                        clearSelection();
+                                    })
+                                }
+                            />
+                        </>
+                    )}
                 </>
             )}
 
             {!hasNodes && !hasConns && !clipboard && (
-                <p className="px-2.5 py-2 text-xs text-[#141414]/45 dark:text-white/45">
+                <p className="px-2.5 py-2 text-xs text-[#141414]/60 dark:text-white/60">
                     Select an object to see actions
                 </p>
             )}
-        </div>
+        </div>,
+        document.body
     );
 }
 

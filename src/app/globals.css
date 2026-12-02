@@ -1,11 +1,9 @@
 @import "tailwindcss";
-
-html.lenis {
-  height: auto;
-}
+@import "lenis/dist/lenis.css";
 
 /* ── Design tokens (glassmorphism / enterprise — see CLAUDE.md) ─────────────── */
 :root {
+  color-scheme: light;
   --background: #f4f6fb;
   --foreground: #141414;
   --surface: #ffffff;
@@ -34,6 +32,7 @@ html.lenis {
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --background: #0c0b10;
     --foreground: #f4f4f7;
     --surface: #15131f;
@@ -87,8 +86,8 @@ body::before {
 }
 
 /* Progressive-enhancement mount entrance animation:
-   Default HTML/SSR state has no inline opacity:0; full transform+opacity
-   plays under no-preference, and a gentle opacity fade plays under reduced motion. */
+   Default HTML/SSR state has no inline opacity:0, ensuring readability even if
+   JS fails, while animations always run regardless of OS motion settings. */
 @keyframes qx-mount-fade-up {
   from {
     opacity: 0;
@@ -100,40 +99,94 @@ body::before {
   }
 }
 
-@keyframes qx-mount-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .qx-mount-fade-up {
-    animation: qx-mount-fade-up var(--qx-duration, 0.55s)
-      cubic-bezier(0.22, 1, 0.36, 1) var(--qx-delay, 0s) both;
-  }
-
-  .qx-faq-details::details-content {
-    transition: block-size 0.28s ease-in-out, content-visibility 0.28s ease-in-out;
-    transition-behavior: allow-discrete;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .qx-mount-fade-up {
-    animation: qx-mount-fade-in calc(var(--qx-duration, 0.55s) * 0.75)
-      ease-out calc(var(--qx-delay, 0s) * 0.6) both;
-  }
+.qx-mount-fade-up {
+  animation: qx-mount-fade-up var(--qx-duration, 0.55s)
+    cubic-bezier(0.22, 1, 0.36, 1) var(--qx-delay, 0s) both;
 }
 
 .qx-faq-details::details-content {
   interpolate-size: allow-keywords;
   overflow: clip;
   contain: layout;
+  transition: block-size 0.28s ease-in-out, content-visibility 0.28s ease-in-out;
+  transition-behavior: allow-discrete;
 }
 
 .qx-faq-details:not([open])::details-content {
   block-size: 0;
+}
+
+/* Semantic <progress> styling (native accessibility + custom theme track/fill) */
+.qx-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  inline-size: 100%;
+  block-size: 0.625rem;
+  border-radius: 1e5px;
+  background: color-mix(in srgb, var(--brand-secondary) 12%, transparent);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
+  --qx-progress-fill: var(--brand-primary);
+  --qx-progress-indeterminate-size: 32%;
+  --qx-progress-indeterminate-duration: 1.4s;
+}
+
+@media (prefers-color-scheme: dark) {
+  .qx-progress {
+    background: rgb(255 255 255 / 0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qx-progress {
+    --qx-progress-indeterminate-duration: 8s;
+  }
+}
+
+.qx-progress[data-tone="warning"] {
+  --qx-progress-fill: var(--warning);
+}
+
+.qx-progress[data-tone="success"] {
+  --qx-progress-fill: var(--success);
+}
+
+.qx-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.qx-progress::-webkit-progress-value {
+  background: var(--qx-progress-fill);
+  border-radius: 1e5px;
+  transition: inline-size 0.25s ease;
+  animation: var(--qx-progress-animation, none);
+}
+
+.qx-progress::-moz-progress-bar {
+  background: var(--qx-progress-fill);
+  border-radius: 1e5px;
+  transition: inline-size 0.25s ease;
+  animation: var(--qx-progress-animation, none);
+}
+
+.qx-progress:indeterminate {
+  --qx-progress-animation: qx-progress-indeterminate var(--qx-progress-indeterminate-duration) infinite linear;
+}
+
+.qx-progress:dir(rtl):indeterminate {
+  --qx-progress-animation: qx-progress-indeterminate var(--qx-progress-indeterminate-duration) infinite linear reverse;
+}
+
+@keyframes qx-progress-indeterminate {
+  from, to {
+    inline-size: var(--qx-progress-indeterminate-size);
+    margin-inline-end: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
 }

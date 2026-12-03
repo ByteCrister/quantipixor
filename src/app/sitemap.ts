@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/diagrams", priority: 0.9 },
     { path: "/mock/json-viewer", priority: 0.9 },
     { path: "/mock/profile", priority: 0.9 },
+    { path: "/mock/stripe-test-customers", priority: 0.85 },
     { path: "/image/resizer", priority: 0.9 },
     { path: "/image/converter", priority: 0.9 },
     { path: "/image/remove-bg", priority: 0.9 },

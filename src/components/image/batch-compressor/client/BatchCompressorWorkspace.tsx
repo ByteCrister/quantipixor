@@ -37,7 +37,7 @@ import { formatBytes } from "@/utils/image/shared/formatBytes";
 import { getCompressionConcurrency } from "@/utils/image/compressors/compress";
 import { buildPaginationPages } from "@/lib/pagination";
 import { Card, CardContent } from "@/components/ui/card";
-import type { ImageItem } from "@/types/index.types";
+import type { ImageItem } from "@/types/image.types";
 import { StatCard } from "../StatCard";
 import { IndeterminateBar, ProgressBar } from "./ProgressBars";
 import { CompressionConfigCard } from "./CompressionConfigCard";
@@ -60,7 +60,7 @@ const ImagePreviewDialog = dynamic(() => import("./ImagePreviewDialog"), {
 
 const ITEMS_PER_PAGE = 24;
 
-const subscribeNoop = () => () => {};
+const subscribeNoop = () => () => { };
 
 export default function BatchCompressorWorkspace() {
   const images = useImages();

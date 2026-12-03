@@ -3,7 +3,7 @@ import type {
   DocumentEngineResult,
   DocumentFormatId,
   DocumentProgressUpdate,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { compressDocumentBytes } from "./engineRegistry";
 import {
   extractDocumentErrorCode,
@@ -12,36 +12,36 @@ import {
 
 export type DocumentWorkerRequest =
   | {
-      type: "compress";
-      id: string;
-      file: File;
-      format: DocumentFormatId;
-      options: DocumentCompressionOptions;
-      password?: string;
-    }
+    type: "compress";
+    id: string;
+    file: File;
+    format: DocumentFormatId;
+    options: DocumentCompressionOptions;
+    password?: string;
+  }
   | {
-      type: "cancel";
-      id: string;
-    };
+    type: "cancel";
+    id: string;
+  };
 
 export type DocumentWorkerResponse =
   | {
-      type: "progress";
-      id: string;
-      progress: DocumentProgressUpdate;
-    }
+    type: "progress";
+    id: string;
+    progress: DocumentProgressUpdate;
+  }
   | {
-      type: "result";
-      id: string;
-      result: DocumentEngineResult;
-    }
+    type: "result";
+    id: string;
+    result: DocumentEngineResult;
+  }
   | {
-      type: "error";
-      id: string;
-      error: string;
-      code?: DocumentErrorCode;
-      aborted?: boolean;
-    };
+    type: "error";
+    id: string;
+    error: string;
+    code?: DocumentErrorCode;
+    aborted?: boolean;
+  };
 
 interface DedicatedWorkerScopeLike {
   onmessage: ((event: MessageEvent<DocumentWorkerRequest>) => void) | null;

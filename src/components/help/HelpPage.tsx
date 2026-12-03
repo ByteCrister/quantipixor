@@ -518,8 +518,8 @@ const STRIPE_STEPS = [
     {
         num: "01",
         icon: CreditCard,
-        title: "Configure",
-        desc: "Enter a customer name and email, or use the auto-fill button to generate realistic test data.",
+        title: "Connect pk_test_",
+        desc: "Enter your Stripe test-mode publishable key (pk_test_...). Secret (sk_*) and restricted (rk_*) keys are blocked so private keys never leave your server.",
         gradient: "from-violet-500 to-purple-600",
         bgLight: "bg-violet-50",
         bgDark: "dark:bg-violet-500/5",
@@ -527,8 +527,8 @@ const STRIPE_STEPS = [
     {
         num: "02",
         icon: UserPlus,
-        title: "Create",
-        desc: "Click Create Customer. The tool calls the Stripe API in test mode to create a real Stripe Customer object and attach a test payment method (e.g. card 4242 4242 4242 4242).",
+        title: "Create or Confirm",
+        desc: "Fill customer billing details (or click Generate Sample) and use Stripe Elements with test card 4242 4242 4242 4242 to mint a real pm_... or confirm a SetupIntent.",
         gradient: "from-purple-500 to-pink-600",
         bgLight: "bg-purple-50",
         bgDark: "dark:bg-purple-500/5",
@@ -536,8 +536,8 @@ const STRIPE_STEPS = [
     {
         num: "03",
         icon: Search,
-        title: "Inspect",
-        desc: "The Stripe Customer ID and payment method details are displayed. Use them in your own Stripe integration tests.",
+        title: "Inspect & Attach",
+        desc: "Copy the returned Stripe JSON response and run the pre-filled Stripe CLI or Node.js command locally to create and bind the cus_... record.",
         gradient: "from-pink-500 to-rose-600",
         bgLight: "bg-pink-50",
         bgDark: "dark:bg-pink-500/5",
@@ -1171,7 +1171,7 @@ export default function HelpPage() {
                         Stripe Test Customers
                     </motion.h2>
                     <motion.p {...fadeUp(0.1)} className="mb-8 text-gray-600 dark:text-white/50">
-                        Create Stripe test customers with attached payment methods.
+                        Create test PaymentMethods (pm_...), confirm SetupIntents via browser Stripe.js, and export Stripe CLI customer creation commands.
                         <Link href="/mock/stripe-test-customers" className="ml-2 inline-flex items-center gap-1 text-blue-600 underline underline-offset-2 dark:text-blue-400">
                             Open Tool → <ArrowRight size={14} />
                         </Link>
@@ -1188,7 +1188,7 @@ export default function HelpPage() {
                     >
                         <Info size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
                         <p className="text-xs leading-relaxed text-gray-700 dark:text-white/45">
-                            This tool uses Stripe test mode only. No real charges are made. You must have a valid STRIPE_SECRET_KEY (test key) set in the server environment. Never use a live key here.
+                            This tool runs directly in your browser using Stripe.js with your test Publishable Key (pk_test_...) or a single-session SetupIntent client_secret (seti_..._secret_...). Secret (sk_*) and restricted (rk_*) keys are never accepted or sent to Quantipixor servers.
                         </p>
                     </motion.div>
                 </section>

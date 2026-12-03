@@ -111,7 +111,7 @@ const TOOLS = [
   {
     icon: CreditCard,
     label: "Stripe Test Customer Tool",
-    desc: "Create Stripe test customers and attach payment methods using your own key (BYOK) — keys never stored.",
+    desc: "Create test PaymentMethods (pm_...), confirm SetupIntents directly via browser Stripe.js (pk_test_...), and export Stripe CLI customer commands — zero server storage.",
   },
   {
     icon: GitBranch,
@@ -408,8 +408,9 @@ export default function AboutPage() {
                   device. For OCR, background removal, favicon generation, and mock profiles,
                   requests are sent to secure API routes over HTTPS. Transient data is processed in
                   memory, with Upstash Redis rate limiting and Vercel Blob for temporary storage.
-                  Stripe test keys are held in‑memory only and never persisted. No cookies or
-                  tracking related to your data.
+                  Stripe test publishable keys and session records are held in memory only and
+                  requests go directly from your browser to Stripe — never stored on Quantipixor
+                  servers. No cookies or tracking related to your data.
                 </p>
               </div>
             </div>

@@ -9,7 +9,7 @@ import {
   MAX_DOCUMENT_SIZE_MB,
   MAX_TOTAL_DOCUMENTS,
 } from "@/const/documentCompressor.const";
-import type { DocumentUploadStats } from "@/types/documentCompressor.types";
+import type { DocumentUploadStats } from "@/types/document-compressor.types";
 import { cn } from "@/lib/utils";
 
 interface DocumentDropZoneProps {

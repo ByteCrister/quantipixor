@@ -1,4 +1,4 @@
-import { ImageItem, CompressionConfig } from "@/types/index.types";
+import { ImageItem, CompressionConfig } from "@/types/image.types";
 import { mimeToOutputExtension } from "@/const/image-extensions.const";
 
 /**

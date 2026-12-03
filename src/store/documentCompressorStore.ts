@@ -15,7 +15,7 @@ import type {
   DocumentItem,
   DocumentOutputConfig,
   DocumentUploadStats,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import {
   buildCompressedFilename,
   sanitizeDisplayFilename,
@@ -245,11 +245,11 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
         documents: state.documents.map((d) =>
           d.status === "processing"
             ? {
-                ...d,
-                status: "pending",
-                progressPercent: null,
-                progressStage: undefined,
-              }
+              ...d,
+              status: "pending",
+              progressPercent: null,
+              progressStage: undefined,
+            }
             : d,
         ),
       }));
@@ -288,13 +288,13 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
             documents: state.documents.map((d) =>
               d.id === doc.id
                 ? {
-                    ...d,
-                    status: "processing",
-                    progressPercent: null,
-                    progressStage: "Starting…",
-                    error: undefined,
-                    errorCode: undefined,
-                  }
+                  ...d,
+                  status: "processing",
+                  progressPercent: null,
+                  progressStage: "Starting…",
+                  error: undefined,
+                  errorCode: undefined,
+                }
                 : d,
             ),
             batchProgress: controller.signal.aborted
@@ -313,10 +313,10 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
                   documents: state.documents.map((d) =>
                     d.id === doc.id && d.status === "processing"
                       ? {
-                          ...d,
-                          progressPercent: progress.percent,
-                          progressStage: progress.stage,
-                        }
+                        ...d,
+                        progressPercent: progress.percent,
+                        progressStage: progress.stage,
+                      }
                       : d,
                   ),
                 }));
@@ -334,18 +334,18 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
               documents: state.documents.map((d) =>
                 d.id === doc.id
                   ? {
-                      ...d,
-                      status: "completed",
-                      progressPercent: 100,
-                      progressStage: "Completed",
-                      compressedBlob,
-                      compressedSize: result.compressedBytes,
-                      keptOriginal: result.keptOriginal,
-                      modeUsed: snapshotOptions.mode,
-                      report: result.report,
-                      error: undefined,
-                      errorCode: undefined,
-                    }
+                    ...d,
+                    status: "completed",
+                    progressPercent: 100,
+                    progressStage: "Completed",
+                    compressedBlob,
+                    compressedSize: result.compressedBytes,
+                    keptOriginal: result.keptOriginal,
+                    modeUsed: snapshotOptions.mode,
+                    report: result.report,
+                    error: undefined,
+                    errorCode: undefined,
+                  }
                   : d,
               ),
               batchProgress: controller.signal.aborted
@@ -363,11 +363,11 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
                 documents: state.documents.map((d) =>
                   d.id === doc.id && d.status === "processing"
                     ? {
-                        ...d,
-                        status: "pending",
-                        progressPercent: null,
-                        progressStage: undefined,
-                      }
+                      ...d,
+                      status: "pending",
+                      progressPercent: null,
+                      progressStage: undefined,
+                    }
                     : d,
                 ),
               }));
@@ -384,13 +384,13 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
               documents: state.documents.map((d) =>
                 d.id === doc.id
                   ? {
-                      ...d,
-                      status: isPassword ? "password-required" : "error",
-                      progressPercent: null,
-                      progressStage: undefined,
-                      error: message,
-                      errorCode: code,
-                    }
+                    ...d,
+                    status: isPassword ? "password-required" : "error",
+                    progressPercent: null,
+                    progressStage: undefined,
+                    error: message,
+                    errorCode: code,
+                  }
                   : d,
               ),
               batchProgress: controller.signal.aborted
@@ -425,14 +425,14 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
         documents: state.documents.map((d) =>
           d.id === id
             ? {
-                ...d,
-                status: "processing",
-                progressPercent: null,
-                progressStage: "Unlocking & compressing…",
-                error: undefined,
-                errorCode: undefined,
-                passwordAttempted: true,
-              }
+              ...d,
+              status: "processing",
+              progressPercent: null,
+              progressStage: "Unlocking & compressing…",
+              error: undefined,
+              errorCode: undefined,
+              passwordAttempted: true,
+            }
             : d,
         ),
       }));
@@ -449,10 +449,10 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
               documents: state.documents.map((d) =>
                 d.id === id && d.status === "processing"
                   ? {
-                      ...d,
-                      progressPercent: progress.percent,
-                      progressStage: progress.stage,
-                    }
+                    ...d,
+                    progressPercent: progress.percent,
+                    progressStage: progress.stage,
+                  }
                   : d,
               ),
             }));
@@ -467,18 +467,18 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
           documents: state.documents.map((d) =>
             d.id === id
               ? {
-                  ...d,
-                  status: "completed",
-                  progressPercent: 100,
-                  progressStage: "Completed",
-                  compressedBlob,
-                  compressedSize: result.compressedBytes,
-                  keptOriginal: result.keptOriginal,
-                  modeUsed: snapshotOptions.mode,
-                  report: result.report,
-                  error: undefined,
-                  errorCode: undefined,
-                }
+                ...d,
+                status: "completed",
+                progressPercent: 100,
+                progressStage: "Completed",
+                compressedBlob,
+                compressedSize: result.compressedBytes,
+                keptOriginal: result.keptOriginal,
+                modeUsed: snapshotOptions.mode,
+                report: result.report,
+                error: undefined,
+                errorCode: undefined,
+              }
               : d,
           ),
         }));
@@ -492,11 +492,11 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
             documents: state.documents.map((d) =>
               d.id === id && d.status === "processing"
                 ? {
-                    ...d,
-                    status: "password-required",
-                    progressPercent: null,
-                    progressStage: undefined,
-                  }
+                  ...d,
+                  status: "password-required",
+                  progressPercent: null,
+                  progressStage: undefined,
+                }
                 : d,
             ),
           }));
@@ -513,13 +513,13 @@ export const useDocumentCompressorStore = create<DocumentCompressorStore>(
           documents: state.documents.map((d) =>
             d.id === id
               ? {
-                  ...d,
-                  status: keepPrompt ? "password-required" : "error",
-                  progressPercent: null,
-                  progressStage: undefined,
-                  error: message,
-                  errorCode: code,
-                }
+                ...d,
+                status: keepPrompt ? "password-required" : "error",
+                progressPercent: null,
+                progressStage: undefined,
+                error: message,
+                errorCode: code,
+              }
               : d,
           ),
         }));

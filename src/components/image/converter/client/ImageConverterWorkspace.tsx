@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "@/store/toastStore";
 import { cn } from "@/lib/utils";
-import type { CropSettings } from "@/types/index.types";
+import type { CropSettings } from "@/types/image.types";
 import { Base64ViewerCard } from "./Base64ViewerCard";
 import { ConverterCropDialog } from "./ConverterCropDialog";
 

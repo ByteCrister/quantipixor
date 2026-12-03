@@ -4,7 +4,7 @@ import type {
   DocumentFormatId,
   DocumentMaxImageDimension,
   DocumentOutputConfig,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 
 export const MAX_DOCUMENTS_PER_UPLOAD = 50;
 export const MAX_TOTAL_DOCUMENTS = 100;

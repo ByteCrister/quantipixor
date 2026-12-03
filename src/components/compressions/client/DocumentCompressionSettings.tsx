@@ -22,7 +22,7 @@ import type {
   DocumentCompressionOptions,
   DocumentMaxImageDimension,
   DocumentOutputConfig,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { cn } from "@/lib/utils";
 
 const MODE_ORDER: readonly DocumentCompressionMode[] = [
@@ -149,7 +149,7 @@ export function DocumentCompressionSettings({
                       className={cn(
                         "font-mono text-[10px]",
                         modeId === "lossless" &&
-                          "text-[#046c39] dark:text-[#8ef0c0]",
+                        "text-[#046c39] dark:text-[#8ef0c0]",
                       )}
                     >
                       {preset.badge}
@@ -214,11 +214,10 @@ export function DocumentCompressionSettings({
               <span className="font-mono text-[11px] font-normal text-[#141414]/65 dark:text-white/60">
                 {isLossless
                   ? "Lossless structural + PNG/SVG only"
-                  : `Quality ${options.imageQuality}% · ${
-                      options.maxImageDimension === 0
-                        ? "Original px"
-                        : `Max ${options.maxImageDimension}px`
-                    }`}
+                  : `Quality ${options.imageQuality}% · ${options.maxImageDimension === 0
+                    ? "Original px"
+                    : `Max ${options.maxImageDimension}px`
+                  }`}
               </span>
             </span>
             <ChevronDown
@@ -230,9 +229,8 @@ export function DocumentCompressionSettings({
           <div className="mt-4 space-y-5 border-t border-black/6 pt-4 dark:border-white/10">
             <div className="grid gap-6 md:grid-cols-2">
               <Field
-                label={`Embedded image quality — ${
-                  isLossless ? "Lossless (disabled)" : `${options.imageQuality}%`
-                }`}
+                label={`Embedded image quality — ${isLossless ? "Lossless (disabled)" : `${options.imageQuality}%`
+                  }`}
                 hint={
                   isLossless
                     ? "Disabled in Lossless mode so embedded JPEG pixels remain untouched."

@@ -1,6 +1,6 @@
 "use client";
 
-import { CropSettings } from "@/types/index.types";
+import { CropSettings } from "@/types/image.types";
 import { loadImageElement } from "@/utils/image/shared/loadImageElement";
 import { pickCanvasMimeFromName } from "@/utils/image/shared/filename";
 import {
@@ -80,7 +80,7 @@ export default async function cropImageFromPreview(
       const byName = pickCanvasMimeFromName(originalName);
       mimeType =
         byName === "image/png" ||
-        hasAlphaChannel(ctx, canvas.width, canvas.height)
+          hasAlphaChannel(ctx, canvas.width, canvas.height)
           ? "image/png"
           : "image/jpeg";
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Scissors } from "lucide-react";
-import type { CropSettings } from "@/types/index.types";
+import type { CropSettings } from "@/types/image.types";
 import CropImage from "@/components/global/image-cropper/CropImage";
 import { Button } from "@/components/ui/button";
 import {

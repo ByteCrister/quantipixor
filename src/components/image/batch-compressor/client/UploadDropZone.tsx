@@ -10,7 +10,7 @@ import {
   MAX_IMAGES_PER_UPLOAD,
   MAX_TOTAL_IMAGES,
 } from "@/const/imageCompressorLimits.const";
-import type { UploadStats } from "@/types/index.types";
+import type { UploadStats } from "@/types/image.types";
 import { cn } from "@/lib/utils";
 
 export function UploadDropZone({

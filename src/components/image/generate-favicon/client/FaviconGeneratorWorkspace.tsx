@@ -15,7 +15,7 @@ import { formatBytes } from "@/utils/image/shared/formatBytes";
 import { downloadBlob } from "@/utils/image/shared/imageDownload";
 import { normalizeErrorMessage } from "@/utils/image/shared/errorNormalization";
 import { generateFaviconPackageClient } from "@/utils/image/favicons/faviconPipeline";
-import type { CropSettings } from "@/types/index.types";
+import type { CropSettings } from "@/types/image.types";
 import cropImageFromPreview from "@/components/global/image-cropper/cropImageFromPreview";
 import CropImage from "@/components/global/image-cropper/CropImage";
 import { ImageDropZone } from "@/components/image/shared/ImageDropZone";

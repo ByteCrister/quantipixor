@@ -4,7 +4,7 @@ import {
   MAX_DOCUMENT_SIZE_MB,
   SUPPORTED_DOCUMENT_FORMATS,
 } from "@/const/documentCompressor.const";
-import type { DocumentFormatId } from "@/types/documentCompressor.types";
+import type { DocumentFormatId } from "@/types/document-compressor.types";
 import { getFileExtension } from "@/utils/image/shared/filename";
 
 export interface DocumentValidationResult {

@@ -3,7 +3,7 @@ import type {
   DocumentEngineResult,
   DocumentFormatId,
   DocumentProgressUpdate,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { yieldToMain } from "@/utils/image/shared/concurrency";
 import type {
   DocumentWorkerRequest,

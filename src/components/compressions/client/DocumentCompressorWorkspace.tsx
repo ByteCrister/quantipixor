@@ -26,7 +26,7 @@ import { documentCompressionPool } from "@/lib/compressions/documentWorkerPool";
 import { buildPaginationPages } from "@/lib/pagination";
 import { useDocumentCompressorStore } from "@/store/documentCompressorStore";
 import { toast } from "@/store/toastStore";
-import type { DocumentItem } from "@/types/documentCompressor.types";
+import type { DocumentItem } from "@/types/document-compressor.types";
 import { calculateCompressionStats } from "@/utils/document/validation";
 import { formatBytes } from "@/utils/image/shared/formatBytes";
 import {
@@ -54,7 +54,7 @@ const PdfPasswordDialog = dynamic(
 );
 
 const ITEMS_PER_PAGE = 12;
-const subscribeNoop = () => () => {};
+const subscribeNoop = () => () => { };
 
 export default function DocumentCompressorWorkspace() {
   const documents = useDocuments();
@@ -372,7 +372,7 @@ export default function DocumentCompressorWorkspace() {
           fileName={passwordTarget.originalName}
           errorMessage={
             passwordTarget.errorCode === "INVALID_PASSWORD" ||
-            passwordTarget.status === "error"
+              passwordTarget.status === "error"
               ? passwordTarget.error
               : undefined
           }
@@ -472,8 +472,8 @@ export default function DocumentCompressorWorkspace() {
               />
               <span>
                 {counts.completed >= 2 &&
-                counts.completed <= 10 &&
-                downloadMode === "individual"
+                  counts.completed <= 10 &&
+                  downloadMode === "individual"
                   ? "Starting individual downloads…"
                   : "Packaging compressed documents into ZIP…"}
               </span>

@@ -1,7 +1,7 @@
 import type {
   DocumentItem,
   DocumentOutputConfig,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { buildCompressedFilename } from "@/utils/document/validation";
 
 /**

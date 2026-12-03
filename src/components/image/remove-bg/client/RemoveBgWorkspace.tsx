@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SUPPORTED_MIME_TYPES } from "@/const/image-extensions.const";
 import { toast } from "@/store/toastStore";
-import type { CropSettings } from "@/types/index.types";
+import type { CropSettings } from "@/types/image.types";
 import {
   BgRemovalCapacityError,
   checkCloudBgRemovalAvailable,

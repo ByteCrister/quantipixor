@@ -20,7 +20,7 @@ import { DOCUMENT_FORMAT_SPECS, DOCUMENT_MODE_PRESETS } from "@/const/documentCo
 import type {
   DocumentFormatId,
   DocumentItem,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { calculateCompressionStats } from "@/utils/document/validation";
 import { formatBytes } from "@/utils/image/shared/formatBytes";
 import { cn } from "@/lib/utils";
@@ -139,22 +139,22 @@ export function DocumentQueueList({
     count: number;
     hideWhenZero?: boolean;
   }> = [
-    { id: "all", label: "All", count: counts.total },
-    { id: "pending", label: "Pending", count: counts.pending },
-    { id: "completed", label: "Done", count: counts.completed },
-    {
-      id: "password-required",
-      label: "Password needed",
-      count: counts.passwordRequired,
-      hideWhenZero: true,
-    },
-    {
-      id: "error",
-      label: "Errors",
-      count: counts.error,
-      hideWhenZero: true,
-    },
-  ];
+      { id: "all", label: "All", count: counts.total },
+      { id: "pending", label: "Pending", count: counts.pending },
+      { id: "completed", label: "Done", count: counts.completed },
+      {
+        id: "password-required",
+        label: "Password needed",
+        count: counts.passwordRequired,
+        hideWhenZero: true,
+      },
+      {
+        id: "error",
+        label: "Errors",
+        count: counts.error,
+        hideWhenZero: true,
+      },
+    ];
 
   return (
     <div className="space-y-5">
@@ -260,9 +260,9 @@ export function DocumentQueueList({
                   className={cn(
                     "border-black/6 transition-shadow hover:shadow-[0_12px_36px_-18px_rgba(24,86,255,0.28)] dark:border-white/10",
                     doc.status === "password-required" &&
-                      "border-[#E89558]/40 bg-[#E89558]/[0.03]",
+                    "border-[#E89558]/40 bg-[#E89558]/[0.03]",
                     doc.status === "error" &&
-                      "border-[#EA2143]/35 bg-[#EA2143]/[0.025]",
+                    "border-[#EA2143]/35 bg-[#EA2143]/[0.025]",
                   )}
                 >
                   <CardContent className="p-4 sm:p-5">

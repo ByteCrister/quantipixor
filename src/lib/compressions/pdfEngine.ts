@@ -19,7 +19,7 @@ import type {
   DocumentEngineInput,
   DocumentEngineResult,
   DocumentOptimizationReport,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { DocumentCompressionError } from "./errors";
 import {
   downsampleGrayscaleBuffer,

@@ -1,6 +1,6 @@
 "use client";
 
-import { CropSettings, ImageItem } from "@/types/index.types";
+import { CropSettings, ImageItem } from "@/types/image.types";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import cropImageFromPreview from "@/components/global/image-cropper/cropImageFromPreview";
 import {
@@ -21,7 +21,7 @@ const DESKTOP_POINTER_QUERY = "(min-width: 1024px) and (pointer: fine)";
 
 function subscribeDesktopPointer(callback: () => void): () => void {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return () => {};
+    return () => { };
   }
   const media = window.matchMedia(DESKTOP_POINTER_QUERY);
   media.addEventListener("change", callback);

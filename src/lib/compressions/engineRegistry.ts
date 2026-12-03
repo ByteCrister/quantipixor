@@ -3,7 +3,7 @@ import type {
   DocumentEngineInput,
   DocumentEngineResult,
   DocumentFormatId,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { DocumentCompressionError } from "./errors";
 import { odfCompressionEngine } from "./odfEngine";
 import { ooxmlCompressionEngine } from "./ooxmlEngine";

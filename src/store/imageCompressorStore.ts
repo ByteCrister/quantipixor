@@ -6,7 +6,7 @@ import {
   CompressionConfig,
   UploadStats,
   CroppedImagePayload,
-} from "@/types/index.types";
+} from "@/types/image.types";
 import { computeFileHash } from "@/utils/image/shared/fileHash";
 import { validateImage } from "@/utils/image/shared/validation";
 import {
@@ -316,13 +316,13 @@ export const useImageCompressorStore = create<ImageCompressorStore>(
               images: state.images.map((img) =>
                 img.id === image.id
                   ? {
-                      ...img,
-                      status: "error",
-                      error:
-                        error instanceof Error
-                          ? error.message
-                          : "Compression failed",
-                    }
+                    ...img,
+                    status: "error",
+                    error:
+                      error instanceof Error
+                        ? error.message
+                        : "Compression failed",
+                  }
                   : img,
               ),
               compressionProgress: controller.signal.aborted

@@ -1,5 +1,5 @@
 import UPNG from "upng-js";
-import type { DocumentCompressionOptions } from "@/types/documentCompressor.types";
+import type { DocumentCompressionOptions } from "@/types/document-compressor.types";
 import {
   createCanvasSurface,
   hasAlphaInRgba,

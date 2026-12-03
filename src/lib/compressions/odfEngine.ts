@@ -4,7 +4,7 @@ import type {
   DocumentCompressionEngine,
   DocumentEngineInput,
   DocumentEngineResult,
-} from "@/types/documentCompressor.types";
+} from "@/types/document-compressor.types";
 import { DocumentCompressionError } from "./errors";
 import {
   optimizeEmbeddedJpeg,

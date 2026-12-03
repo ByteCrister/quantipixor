@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatBytes } from "@/utils/image/shared/formatBytes";
 import { cn } from "@/lib/utils";
-import type { ImageItem } from "@/types/index.types";
+import type { ImageItem } from "@/types/image.types";
 
 export function ImageGridSection({
   imagesCount,
@@ -98,7 +98,7 @@ export function ImageGridSection({
                             "hover:border-white/40 hover:bg-[#EA2143]/90",
                             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80",
                             (isCompressing || isDownloading) &&
-                              "cursor-not-allowed opacity-40",
+                            "cursor-not-allowed opacity-40",
                           )}
                           aria-label={`Remove ${image.originalName}`}
                         >
@@ -140,7 +140,7 @@ export function ImageGridSection({
                           image.status === "error" && "text-[#EA2143]",
                           image.status === "processing" && "text-[#E89558]",
                           image.status === "pending" &&
-                            "text-[#141414]/55 dark:text-white/45",
+                          "text-[#141414]/55 dark:text-white/45",
                         )}
                       >
                         {image.status}

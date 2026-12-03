@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import ImageResizerPage from "@/components/image/resizer/ImageResizerPage";
 import {
   RESIZER_FAQS,
-} from "@/components/image/resizer/resizerContent";
+} from "@/data/resizer-content";
 import { buildToolJsonLd } from "@/utils/image/shared/seoJsonLd";
 
 export const metadata: Metadata = {

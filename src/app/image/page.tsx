@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
-  Eraser,
-  FileText,
   ImageIcon,
   Layers,
   Maximize2,
@@ -19,7 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export const metadata: Metadata = {
   title: "Image Tools",
   description:
-    "Explore Quantipixor's privacy-first image tools: batch compressor, format converter, favicon generator, OCR document formatter, AI background remover, and batch resizer.",
+    "Explore Quantipixor's privacy-first image tools: batch compressor, format converter, favicon generator, and batch resizer.",
   alternates: { canonical: "/image" },
 };
 
@@ -44,20 +42,6 @@ const IMAGE_TOOLS = [
     description:
       "Crop and build multi-resolution .ico, PNG, Apple Touch Icon, webmanifest, and browserconfig packs locally.",
     icon: ImageIcon,
-  },
-  {
-    title: "OCR Document Formatter",
-    href: "/image/ocr-doc-formatter",
-    description:
-      "Extract structured text, headings, lists, and tables from images and export formatted DOCX or HTML.",
-    icon: FileText,
-  },
-  {
-    title: "AI Background Remover",
-    href: "/image/remove-bg",
-    description:
-      "Remove image backgrounds cleanly using on-device WebGPU/WASM AI or cloud BRIA RMBG 2.0.",
-    icon: Eraser,
   },
   {
     title: "Image Resizer",
@@ -90,7 +74,7 @@ export default function ImageSectionPage() {
         </p>
       </AnimateOnMount>
 
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2">
         {IMAGE_TOOLS.map((tool, idx) => {
           const Icon = tool.icon;
           return (

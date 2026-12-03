@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import ImageConverterPage from "@/components/image/converter/ImageConverterPage";
-import { CONVERTER_FAQS } from "@/components/image/converter/converterContent";
+import { CONVERTER_FAQS } from "@/data/converter-content";
 import { buildToolJsonLd } from "@/utils/image/shared/seoJsonLd";
 
 const PAGE_TITLE = "Image Converter";

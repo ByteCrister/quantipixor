@@ -6,7 +6,7 @@
 
 **A high-performance, privacy-first image processing suite — built for the modern web.**
 
-Compress, convert, resize, remove backgrounds, extract text, generate favicons, and explore mock data tools.  
+Compress, convert, resize, generate favicons, and explore mock data tools.  
 All in one place. Most tools run entirely in your browser.
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-quantipixor.vercel.app-1856FF?style=flat&logo=vercel)](https://quantipixor.vercel.app/)
@@ -43,7 +43,7 @@ All in one place. Most tools run entirely in your browser.
 
 ## About
 
-Quantipixor started as a batch image compressor and has evolved into a comprehensive **multi-tool image processing and developer utility suite**. It is built on a hybrid processing model: privacy-sensitive operations (compression, conversion, resizing, background removal) run entirely client-side in the browser, while tasks requiring binary manipulation or AI inference (favicon generation, OCR, server-side AI, mock data) are handled through secure Next.js API routes.
+Quantipixor started as a batch image compressor and has evolved into a comprehensive **multi-tool image processing and developer utility suite**. It is built on a hybrid processing model: privacy-sensitive operations (compression, conversion, resizing) run entirely client-side in the browser, while tasks requiring server binary manipulation or data APIs (favicon generation, mock profiles) are handled through secure Next.js API routes.
 
 Built with **Next.js 16**, **React 19**, and a **Glassmorphism design system**, Quantipixor delivers a polished, accessible experience on any modern browser — with zero data leaving your device for core operations.
 
@@ -77,31 +77,7 @@ Built with **Next.js 16**, **React 19**, and a **Glassmorphism design system**, 
 
 ---
 
-### 3. AI Background Removal
-> Remove image backgrounds using on-device AI or server-side inference.
-
-- Powered by **`@imgly/background-removal`** for in-browser inference
-- Fallback to **HuggingFace Inference API** (`@huggingface/inference`) and **Gradio** (`@gradio/client`) for server-side processing
-- Dedicated API route at `/api/v1/bg-remove/`
-- Shared cropping interface for post-removal refinement
-
----
-
-### 4. OCR Document Formatter
-> Extract text from images and export as formatted documents.
-
-- **Multi-provider OCR** with automatic rotation:
-  - **Google Gemini** (`@google/genai`) — primary AI provider
-  - **OCR.Space** — fallback REST API
-  - **Tesseract.js** — fully client-side OCR engine
-- **Multi-language support**: English, Bengali, Arabic, Hindi, Spanish
-- **Document export**: Download extracted text as `.docx` via `docx` and `html-docx-js`
-- **Redis-based rate limiting** via Upstash to protect API quotas
-- API route at `/api/v1/ocr/`
-
----
-
-### 5. Favicon Generator
+### 3. Favicon Generator
 > Generate production-ready `.ico` favicons from any image.
 
 - Upload and interactively crop your source image
@@ -112,7 +88,7 @@ Built with **Next.js 16**, **React 19**, and a **Glassmorphism design system**, 
 
 ---
 
-### 6. Image Resizer
+### 4. Image Resizer
 > Resize images to exact dimensions — 100% client-side, no uploads.
 
 - Batch resize multiple JPG, PNG, WebP, or GIF files at once
@@ -122,7 +98,7 @@ Built with **Next.js 16**, **React 19**, and a **Glassmorphism design system**, 
 
 ---
 
-### 7. Mock Tools
+### 5. Mock Tools
 > Developer utilities for generating and exploring test data.
 
 #### JSON Viewer
@@ -162,24 +138,16 @@ flowchart TD
         Compress["Batch Compressor\n(Canvas API)"]
         Convert["Image Converter\n(Canvas API)"]
         Resize["Image Resizer\n(Canvas API)"]
-        RMBG_Client["Background Removal\n(@imgly/background-removal)"]
-        OCR_Client["OCR\n(Tesseract.js)"]
         Crop["Shared CropImage\n(react-easy-crop)"]
         JsonViewer["JSON Viewer\n(Client-Side)"]
     end
 
     subgraph "Next.js API Routes (/api/v1/)"
-        OCR_API["/ocr\n(Gemini / OCR.Space)"]
-        RMBG_API["/bg-remove\n(HuggingFace / Gradio)"]
-        Favicon_API["/generate-favicon\n(Sharp + to-ico)"]
+        Favicon_API["/generate-favicon\n(Sharp + .ico)"]
         Mock_API["/mock/profiles\n(Profile Data)"]
     end
 
     subgraph "External Services"
-        Gemini["Google Gemini AI"]
-        OCRSpace["OCR.Space API"]
-        HF["HuggingFace Inference"]
-        Gradio["Gradio Client"]
         Redis["Upstash Redis\n(Rate Limiting)"]
         Blob["Vercel Blob\n(Storage)"]
     end
@@ -187,21 +155,12 @@ flowchart TD
     User --> Compress
     User --> Convert
     User --> Resize
-    User --> RMBG_Client
-    User --> OCR_Client
     User --> Crop
     User --> JsonViewer
     User --> Mock_API
 
-    OCR_Client -->|"fallback"| OCR_API
-    RMBG_Client -->|"fallback"| RMBG_API
     Crop --> Favicon_API
-
-    OCR_API --> Redis
-    OCR_API --> Gemini
-    OCR_API --> OCRSpace
-    RMBG_API --> HF
-    RMBG_API --> Gradio
+    Mock_API --> Redis
     Favicon_API --> Blob
 ```
 
@@ -222,14 +181,8 @@ flowchart TD
 | **Image Cropping** | [react-easy-crop](https://github.com/ValentinH/react-easy-crop) |
 | **ZIP Generation** | [JSZip](https://stuk.github.io/jszip/) |
 | **Server Image Processing** | [Sharp](https://sharp.pixelplumbing.com/) |
-| **Favicon Packaging** | [to-ico](https://github.com/kevva/to-ico) · [icojs](https://github.com/egy186/icojs) |
-| **OCR (Client)** | [Tesseract.js](https://tesseract.projectnaptha.com/) |
-| **OCR (Server)** | [Google Gemini](https://ai.google.dev/) · [OCR.Space](https://ocr.space/) |
-| **Background Removal** | [@imgly/background-removal](https://github.com/imgly/background-removal-js) · [HuggingFace](https://huggingface.co/) · [Gradio](https://www.gradio.app/) |
-| **AI (Additional)** | [Groq SDK](https://groq.com/) |
 | **Rate Limiting** | [Upstash Redis](https://upstash.com/) |
 | **Storage** | [Vercel Blob](https://vercel.com/docs/storage/vercel-blob) |
-| **Document Export** | [docx](https://docx.js.org/) · [html-docx-js](https://github.com/evidenceprime/html-docx-js) |
 | **Typography** | Plus Jakarta Sans (primary) · JetBrains Mono (monospace) |
 
 ---
@@ -247,17 +200,13 @@ quantipixor/
 │   │   ├── image/              # Image tools hub
 │   │   │   ├── batch-compressor/   # Batch compression tool
 │   │   │   ├── converter/          # Image format converter
-│   │   │   ├── remove-bg/          # AI background removal
-│   │   │   ├── ocr-doc-formatter/  # OCR document formatter
 │   │   │   ├── generate-favicon/   # Favicon generator
-│   │   │   └── resize/             # Image resizer
+│   │   │   └── resizer/            # Image resizer
 │   │   ├── mock/               # Mock & developer tools hub
 │   │   │   ├── json-viewer/        # JSON viewer & explorer
 │   │   │   └── profile/            # Random profile generator
 │   │   ├── api/
 │   │   │   ├── v1/
-│   │   │   │   ├── ocr/            # OCR API (Gemini / OCR.Space)
-│   │   │   │   ├── bg-remove/      # Background removal API
 │   │   │   │   ├── generate-favicon/  # Favicon generation API
 │   │   │   │   └── mock/
 │   │   │   │       └── profiles/   # Mock profile data API
@@ -275,9 +224,7 @@ quantipixor/
 │   │   │   ├── batch-compressor/   # Compressor UI (DropZone, ImageList, etc.)
 │   │   │   ├── converter/          # Converter UI
 │   │   │   ├── generate-favicon/   # Favicon UI (CropImage)
-│   │   │   ├── ocr-doc-formatter/  # OCR UI (OutputPanel, LanguageSelector)
-│   │   │   ├── remove-bg/          # Background removal UI
-│   │   │   └── resize/             # Image resizer UI
+│   │   │   └── resizer/            # Image resizer UI
 │   │   ├── mock/
 │   │   │   ├── json-viewer/        # JSON Viewer UI (DataCard, ValueRenderer, etc.)
 │   │   │   └── profile/            # Profile generator UI (MockProfilePage, ProfileSkeleton)
@@ -288,7 +235,6 @@ quantipixor/
 │   ├── const/
 │   │   ├── image-extensions.ts     # 18 extensions, MIME maps, validation helpers
 │   │   ├── imageCompressorLimits.ts # Upload & queue limits
-│   │   ├── languages.ts            # OCR language codes (eng, ben, ara, hin, spa)
 │   │   └── social-links.ts         # Creator social links
 │   ├── fonts/                  # Local font assets
 │   ├── hooks/
@@ -298,15 +244,13 @@ quantipixor/
 │   │   ├── imageCompressorStore.ts # Zustand store (state + actions)
 │   │   └── toastStore.ts           # Global toast notification store
 │   ├── types/
-│   │   ├── index.ts            # Core interfaces (ImageItem, CompressionConfig, etc.)
-│   │   └── ocr-space.ts        # OCR.Space API response types
+│   │   └── index.ts            # Core interfaces (ImageItem, CompressionConfig, etc.)
 │   └── utils/
 │       └── image/
 │           ├── compressors/    # Canvas-based compression engine
 │           ├── converters/     # Format conversion utilities
 │           ├── favicons/       # Favicon generation helpers
-│           ├── ocr/            # OCR processing utilities
-│           └── rmbg/           # Background removal utilities
+│           └── resizer/        # Image resizing utilities
 ├── AGENTS.md                   # Next.js agent rules
 ├── CLAUDE.md                   # Glassmorphism design system guidelines
 ├── next.config.ts
@@ -362,15 +306,11 @@ Create a `.env.local` file in the project root. Variables marked **required** ar
 | Variable | Feature | Required | Description |
 |---|---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | SEO / JSON-LD | Yes | Canonical site URL (e.g. `https://quantipixor.vercel.app`) |
-| `GOOGLE_GEMINI_API_KEY` | OCR | For OCR | Google Gemini API key for AI-powered OCR |
-| `OCR_SPACE_API_KEY` | OCR | For OCR | OCR.Space API key (fallback OCR provider) |
-| `GROQ_API_KEY` | AI | Optional | Groq API key for additional AI inference |
-| `UPSTASH_REDIS_REST_URL` | Rate Limiting | For OCR API | Upstash Redis REST URL |
-| `UPSTASH_REDIS_REST_TOKEN` | Rate Limiting | For OCR API | Upstash Redis REST token |
+| `UPSTASH_REDIS_REST_URL` | Rate Limiting | For Mock Profiles API | Upstash Redis REST URL |
+| `UPSTASH_REDIS_REST_TOKEN` | Rate Limiting | For Mock Profiles API | Upstash Redis REST token |
 | `BLOB_READ_WRITE_TOKEN` | Storage | For Favicon API | Vercel Blob read/write token |
-| `HUGGINGFACE_API_KEY` | Background Removal | For BG Remove API | HuggingFace Inference API key |
 
-> **Note:** The Batch Compressor, Image Converter, Image Resizer, and client-side Background Removal (`@imgly/background-removal`) work with **no environment variables**. Only the server-side API features (OCR, Favicon, server-side BG removal, Mock Profiles) require the above keys.
+> **Note:** The Batch Compressor, Image Converter, and Image Resizer work with **no environment variables**. Only server-side API features (Favicon packaging, Mock Profiles) require the above keys.
 
 ---
 
@@ -386,16 +326,6 @@ Create a `.env.local` file in the project root. Variables marked **required** ar
 | **Max File Size** | — | 15 MB | Individual file size limit |
 | **Per Upload** | — | 20 | Max images accepted per file picker / drop |
 | **Total Queue** | — | 50 | Max images in the queue at once |
-
-### OCR Languages
-
-| Language | Code |
-|---|---|
-| English | `eng` |
-| Bengali | `ben` |
-| Arabic | `ara` |
-| Hindi | `hin` |
-| Spanish | `spa` |
 
 ---
 
@@ -423,9 +353,7 @@ All server-side routes are versioned under `/api/v1/`.
 
 | Route | Method | Description |
 |---|---|---|
-| `POST /api/v1/ocr` | POST | Extract text from an image using Gemini or OCR.Space with Redis rate limiting |
-| `POST /api/v1/bg-remove` | POST | Remove image background via HuggingFace or Gradio inference |
-| `POST /api/v1/generate-favicon` | POST | Generate a multi-resolution `.ico` favicon using Sharp and `to-ico` |
+| `POST /api/v1/generate-favicon` | POST | Generate a multi-resolution `.ico` favicon package using Sharp |
 | `GET /api/v1/mock/profiles` | GET | Fetch randomly generated mock user profile data |
 
 ---
@@ -456,10 +384,7 @@ Quantipixor accepts **18 image extensions** across **20+ MIME types**:
 - [x] SEO optimization (Open Graph, Twitter Cards, JSON-LD)
 - [x] WCAG 2.2 AA accessibility
 - [x] **Image Format Converter** — Convert between formats (PNG → WebP, HEIC → JPEG, etc.)
-- [x] **AI Background Removal** — Client-side and server-side AI background removal
-- [x] **OCR Document Formatter** — Extract text from images and export as `.docx`
 - [x] **Favicon Generator** — Generate multi-resolution `.ico` favicons from any image
-- [x] **Multi-language OCR** — English, Bengali, Arabic, Hindi, Spanish
 - [x] **Dark / Light Theme** — System-preference-aware theme
 - [x] **Image Resizer** — Resize by dimensions, percentage, or aspect ratio with presets
 - [x] **JSON Viewer** — Paste or upload JSON and explore nested structures in a card-based UI

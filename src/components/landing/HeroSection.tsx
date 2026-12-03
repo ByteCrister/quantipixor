@@ -13,22 +13,22 @@ import { Card, CardContent } from "@/components/ui/card";
 import { HeroTypewriter } from "./client/HeroTypewriter";
 
 const heroStats = [
-  { label: "Tools Available", value: "10+", tone: "text-[#1856FF]" },
+  { label: "Tools Available", value: "9 Free", tone: "text-[#1856FF]" },
   { label: "Privacy", value: "100% local", tone: "text-[#07CA6B]" },
   {
-    label: "AI Features",
-    value: "BG Remove · OCR",
+    label: "Processing",
+    value: "Browser-First",
     tone: "text-[#3A344E] dark:text-white/80",
   },
   { label: "Server Uploads", value: "zero required", tone: "text-[#E89558]" },
 ] as const;
 
 const typewriterSequence = [
-  "AI background removal",
-  1500,
   "batch image compression",
   1500,
-  "OCR text extraction",
+  "document compression",
+  1500,
+  "image format conversion",
   1500,
   "diagram generation",
   1500,
@@ -59,7 +59,7 @@ const HeroSection: React.FC = () => {
           className="flex flex-wrap items-center justify-center gap-2"
         >
           <Badge variant="success" className="font-mono text-[10px] tracking-[0.16em]">
-            10+ Free Tools
+            9 Free Tools
           </Badge>
           <Badge variant="outline" className="font-mono text-[10px] tracking-[0.16em]">
             100% Private
@@ -76,7 +76,7 @@ const HeroSection: React.FC = () => {
         <AnimateOnMount index={1} className="mt-6 flex justify-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#1856FF]/25 bg-[#1856FF]/8 px-4 py-1.5 text-xs font-medium text-[#1856FF] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.35)] backdrop-blur-md dark:text-[#a5c4ff]">
             <Cpu className="h-3.5 w-3.5" aria-hidden />
-            Image Tools · Developer Utilities · AI-Powered
+            Image Tools · Documents · Developer Utilities
           </span>
         </AnimateOnMount>
 
@@ -99,8 +99,8 @@ const HeroSection: React.FC = () => {
         {/* Subtitle */}
         <AnimateOnMount index={3}>
           <p className="mx-auto mt-5 max-w-2xl text-pretty text-lg text-[#141414]/72 md:text-xl dark:text-white/70">
-            Quantipixor gives you a complete toolkit for images and development — compress, convert,
-            remove backgrounds, extract text, generate favicons, build diagrams, and explore mock data.
+            Quantipixor gives you a complete toolkit for images, documents, and development — compress, convert,
+            resize, generate favicons, build diagrams, and explore mock data.
             Everything runs in your browser with{" "}
             <span className="font-semibold text-[#141414] dark:text-white/90">
               zero privacy trade-offs
@@ -117,7 +117,7 @@ const HeroSection: React.FC = () => {
               It&apos;s
             </span>
             <HeroTypewriter sequence={typewriterSequence} className="font-semibold">
-              AI background removal
+              batch image compression
             </HeroTypewriter>
           </div>
         </AnimateOnMount>
@@ -167,7 +167,7 @@ const HeroSection: React.FC = () => {
                     Full Suite
                   </p>
                   <p className="mt-2 text-sm font-medium text-[#141414] dark:text-white">
-                    Image tools, AI features, and developer utilities — all in one place.
+                    Image tools, document utilities, and developer tools — all in one place.
                   </p>
                 </div>
 

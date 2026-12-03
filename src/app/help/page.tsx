@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {  
   title: "Help",  
   description:  
-    "Get help using Quantipixor's image tools — batch compression, conversion, background removal, OCR formatting, and favicon generation. Find answers to common questions.",  
+    "Get help using Quantipixor's image tools — batch compression, conversion, resizing, and favicon generation. Find answers to common questions.",  
   alternates: { canonical: "/help" },  
   openGraph: {  
     url: "/help",  

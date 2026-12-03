@@ -1,4 +1,4 @@
-import { pLimit, yieldToMain } from "@/utils/image/shared/concurrency";
+import { yieldToMain } from "@/utils/image/shared/concurrency";
 import {
   resizeImageBlob,
   type ResizeConfig,
@@ -8,13 +8,51 @@ import type { ResizerWorkerResponse } from "./resizer.worker";
 
 let jobCounter = 0;
 
+const MAX_WORKERS = 4;
+const MIN_WORKERS = 2;
+const HEAVY_FILE_BYTES = 6 * 1024 * 1024; // 6 MB
+const MAX_CONCURRENT_HEAVY = 2;
+
+function canUseWorkers(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof Worker !== "undefined" &&
+    typeof OffscreenCanvas !== "undefined"
+  );
+}
+
+export function getResizerConcurrency(itemCount = MAX_WORKERS): number {
+  if (!canUseWorkers()) return 1;
+  const cores =
+    typeof navigator !== "undefined" && navigator.hardwareConcurrency
+      ? navigator.hardwareConcurrency
+      : 4;
+  const desired = Math.max(MIN_WORKERS, Math.min(MAX_WORKERS, cores - 1));
+  return Math.max(1, Math.min(desired, itemCount || desired));
+}
+
 function createResizerWorker(): Worker {
   return new Worker(new URL("./resizer.worker.ts", import.meta.url), {
     type: "module",
   });
 }
 
-async function runSingleOnWorker(
+class WorkerFallbackError extends Error {
+  readonly shouldFallbackToMain: boolean;
+  readonly isWorkerCrash: boolean;
+  constructor(
+    message: string,
+    shouldFallbackToMain: boolean,
+    isWorkerCrash = false,
+  ) {
+    super(message);
+    this.name = "WorkerFallbackError";
+    this.shouldFallbackToMain = shouldFallbackToMain;
+    this.isWorkerCrash = isWorkerCrash;
+  }
+}
+
+function runSingleOnWorker(
   worker: Worker,
   file: Blob,
   fileName: string,
@@ -22,7 +60,7 @@ async function runSingleOnWorker(
   signal?: AbortSignal,
 ): Promise<ResizeOutcome> {
   if (signal?.aborted) {
-    throw new DOMException("Resize cancelled", "AbortError");
+    return Promise.reject(new DOMException("Resize cancelled", "AbortError"));
   }
 
   const jobId = ++jobCounter;
@@ -41,7 +79,13 @@ async function runSingleOnWorker(
 
     const onError = (err: ErrorEvent) => {
       cleanup();
-      reject(new Error(err.message || "Resizer worker execution failed."));
+      reject(
+        new WorkerFallbackError(
+          err.message || "Resizer worker execution failed.",
+          true,
+          true,
+        ),
+      );
     };
 
     const onMessage = (event: MessageEvent<ResizerWorkerResponse>) => {
@@ -50,11 +94,12 @@ async function runSingleOnWorker(
       cleanup();
 
       if (msg.type === "error") {
-        const error = new Error(msg.error) as Error & {
-          shouldFallbackToMain?: boolean;
-        };
-        error.shouldFallbackToMain = msg.shouldFallbackToMain;
-        reject(error);
+        reject(
+          new WorkerFallbackError(
+            msg.error,
+            Boolean(msg.shouldFallbackToMain),
+          ),
+        );
         return;
       }
 
@@ -67,6 +112,7 @@ async function runSingleOnWorker(
         sourceWidth: msg.sourceWidth,
         sourceHeight: msg.sourceHeight,
         hasAlpha: msg.hasAlpha,
+        durationMs: msg.durationMs,
       });
     };
 
@@ -84,8 +130,8 @@ async function runSingleOnWorker(
 }
 
 /**
- * Resizes a single image using an ephemeral worker (falling back cleanly to
- * the main thread when DOM decoding like SVG is required).
+ * Resizes a single image using an ephemeral Web Worker (falling back cleanly
+ * to the main thread only when DOM decoding such as SVG is required).
  */
 export async function resizeSingleImage(
   file: Blob,
@@ -93,23 +139,37 @@ export async function resizeSingleImage(
   config: ResizeConfig,
   signal?: AbortSignal,
 ): Promise<ResizeOutcome> {
-  if (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined") {
+  if (canUseWorkers()) {
     const worker = createResizerWorker();
+    const onAbort = () => {
+      try {
+        worker.terminate();
+      } catch {
+        // ignore
+      }
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+
     try {
       return await runSingleOnWorker(worker, file, fileName, config, signal);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
-      const typed = err as Error & { shouldFallbackToMain?: boolean };
-      if (!typed.shouldFallbackToMain) {
-        // Fallback once on DOM main thread if worker decode failed
+      if (err instanceof WorkerFallbackError && !err.shouldFallbackToMain) {
+        throw new Error(err.message);
       }
       await yieldToMain();
       return resizeImageBlob(file, fileName, config, signal);
     } finally {
-      worker.terminate();
+      signal?.removeEventListener("abort", onAbort);
+      try {
+        worker.terminate();
+      } catch {
+        // ignore
+      }
     }
   }
 
+  await yieldToMain();
   return resizeImageBlob(file, fileName, config, signal);
 }
 
@@ -125,9 +185,14 @@ export interface BatchResizeCallbacks {
   signal?: AbortSignal;
 }
 
+interface WorkerSlot {
+  worker: Worker;
+  busy: boolean;
+}
+
 /**
- * Executes a batch of resize jobs across a bounded Web Worker pool, keeping the
- * main UI thread responsive while capping peak WASM/canvas memory pressure.
+ * Executes a batch of resize jobs across an event-driven bounded Web Worker pool,
+ * capping concurrent large-file memory pressure while keeping the UI thread responsive.
  */
 export async function resizeBatchWithPool(
   items: readonly BatchResizeInput[],
@@ -135,95 +200,195 @@ export async function resizeBatchWithPool(
   callbacks: BatchResizeCallbacks,
 ): Promise<void> {
   if (items.length === 0) return;
+  if (callbacks.signal?.aborted) return;
 
-  const canUseWorkers =
-    typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
-  const hardwareCores =
-    typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
-  const poolSize = canUseWorkers
-    ? Math.min(4, Math.max(2, hardwareCores - 1), items.length)
-    : 2;
+  const useWorkers = canUseWorkers();
+  const poolSize = useWorkers
+    ? getResizerConcurrency(items.length)
+    : Math.min(2, items.length);
 
-  const workerPool: Worker[] = canUseWorkers
-    ? Array.from({ length: poolSize }, () => createResizerWorker())
+  const slots: WorkerSlot[] = useWorkers
+    ? Array.from({ length: poolSize }, () => ({
+        worker: createResizerWorker(),
+        busy: false,
+      }))
     : [];
 
-  const idleWorkers = [...workerPool];
+  const queue = [...items];
+  let activeHeavy = 0;
+  let workerUnavailable = !useWorkers;
 
-  const acquireWorker = async (): Promise<Worker | null> => {
-    if (!canUseWorkers) return null;
-    while (idleWorkers.length === 0) {
-      if (callbacks.signal?.aborted) return null;
-      await new Promise((r) => setTimeout(r, 12));
+  const terminateAll = () => {
+    for (const slot of slots) {
+      try {
+        slot.worker.terminate();
+      } catch {
+        // ignore
+      }
     }
-    return idleWorkers.pop() ?? null;
+    slots.length = 0;
   };
 
   const onAbort = () => {
-    workerPool.forEach((w) => w.terminate());
+    terminateAll();
   };
   callbacks.signal?.addEventListener("abort", onAbort, { once: true });
 
-  const tasks = items.map((item) => async () => {
+  const runFallbackItem = async (item: BatchResizeInput): Promise<void> => {
     if (callbacks.signal?.aborted) return;
-    callbacks.onItemStart?.(item.id);
+    await yieldToMain();
+    if (callbacks.signal?.aborted) return;
+    const outcome = await resizeImageBlob(
+      item.file,
+      item.file.name,
+      config,
+      callbacks.signal,
+    );
+    if (!callbacks.signal?.aborted) {
+      callbacks.onItemComplete(item.id, outcome);
+    }
+  };
 
-    const worker = await acquireWorker();
-    if (callbacks.signal?.aborted) return;
+  const processOnSlot = async (
+    slot: WorkerSlot,
+    item: BatchResizeInput,
+  ): Promise<void> => {
+    const isHeavy = item.file.size >= HEAVY_FILE_BYTES;
+    if (isHeavy) activeHeavy++;
+    slot.busy = true;
 
     try {
-      let outcome: ResizeOutcome;
-      if (worker) {
-        try {
-          outcome = await runSingleOnWorker(
-            worker,
-            item.file,
-            item.file.name,
-            config,
-            callbacks.signal,
-          );
-        } catch (err) {
-          if (err instanceof DOMException && err.name === "AbortError") {
-            return;
-          }
-          await yieldToMain();
-          outcome = await resizeImageBlob(
-            item.file,
-            item.file.name,
-            config,
-            callbacks.signal,
-          );
-        }
-      } else {
-        await yieldToMain();
-        outcome = await resizeImageBlob(
-          item.file,
-          item.file.name,
-          config,
-          callbacks.signal,
-        );
-      }
-
+      const outcome = await runSingleOnWorker(
+        slot.worker,
+        item.file,
+        item.file.name,
+        config,
+        callbacks.signal,
+      );
       if (!callbacks.signal?.aborted) {
         callbacks.onItemComplete(item.id, outcome);
       }
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      callbacks.onItemError(
-        item.id,
-        err instanceof Error ? err : new Error("Failed to resize image"),
-      );
-    } finally {
-      if (worker && !callbacks.signal?.aborted) {
-        idleWorkers.push(worker);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
       }
+
+      const fallbackErr = err instanceof WorkerFallbackError ? err : null;
+      const shouldFallback = Boolean(fallbackErr?.shouldFallbackToMain);
+
+      // If worker script itself crashed, drop the broken slot rather than reusing it
+      if (fallbackErr?.isWorkerCrash) {
+        try {
+          slot.worker.terminate();
+        } catch {
+          // ignore
+        }
+        const idx = slots.indexOf(slot);
+        if (idx !== -1) slots.splice(idx, 1);
+        if (slots.length === 0) workerUnavailable = true;
+      }
+
+      if (shouldFallback) {
+        await runFallbackItem(item);
+      } else {
+        throw err instanceof Error ? err : new Error("Failed to resize image.");
+      }
+    } finally {
+      slot.busy = false;
+      if (isHeavy) activeHeavy = Math.max(0, activeHeavy - 1);
     }
-  });
+  };
 
   try {
-    await pLimit(tasks, poolSize, undefined, callbacks.signal);
+    await new Promise<void>((resolve) => {
+      let activeTasks = 0;
+      let settled = false;
+
+      const maybeFinish = () => {
+        if (settled) return;
+        if (
+          callbacks.signal?.aborted ||
+          (queue.length === 0 && activeTasks === 0)
+        ) {
+          settled = true;
+          resolve();
+        }
+      };
+
+      const pump = () => {
+        if (settled) return;
+        if (callbacks.signal?.aborted) {
+          maybeFinish();
+          return;
+        }
+
+        if (workerUnavailable) {
+          while (queue.length > 0 && activeTasks < 2) {
+            const item = queue.shift()!;
+            activeTasks++;
+            callbacks.onItemStart?.(item.id);
+            void runFallbackItem(item)
+              .catch((err) => {
+                if (err instanceof DOMException && err.name === "AbortError") {
+                  return;
+                }
+                callbacks.onItemError(
+                  item.id,
+                  err instanceof Error
+                    ? err
+                    : new Error("Failed to resize image."),
+                );
+              })
+              .finally(() => {
+                activeTasks--;
+                pump();
+              });
+          }
+          maybeFinish();
+          return;
+        }
+
+        for (const slot of slots) {
+          if (slot.busy || queue.length === 0) continue;
+
+          const nextIdx = queue.findIndex((candidate) => {
+            if (candidate.file.size >= HEAVY_FILE_BYTES) {
+              return activeHeavy < MAX_CONCURRENT_HEAVY;
+            }
+            return true;
+          });
+
+          if (nextIdx === -1) break;
+
+          const [item] = queue.splice(nextIdx, 1);
+          if (!item) continue;
+
+          activeTasks++;
+          callbacks.onItemStart?.(item.id);
+
+          void processOnSlot(slot, item)
+            .catch((err) => {
+              if (err instanceof DOMException && err.name === "AbortError") {
+                return;
+              }
+              callbacks.onItemError(
+                item.id,
+                err instanceof Error ? err : new Error("Failed to resize image."),
+              );
+            })
+            .finally(() => {
+              activeTasks--;
+              pump();
+            });
+        }
+
+        maybeFinish();
+      };
+
+      pump();
+    });
   } finally {
     callbacks.signal?.removeEventListener("abort", onAbort);
-    workerPool.forEach((w) => w.terminate());
+    terminateAll();
   }
 }

@@ -4,8 +4,6 @@ import type { ReactNode } from 'react';
 import {
     ImageIcon,
     Repeat,
-    Eraser,
-    FileText,
     Maximize2,
     Layers,
     FileArchive,
@@ -68,18 +66,6 @@ export const navCategories: NavCategory[] = [
                 icon: <ImageIcon className="h-4 w-4" />,
                 route: "/image/generate-favicon",
                 description: "Generate favicons for your site",
-            },
-            {
-                label: "Remove BG",
-                icon: <Eraser className="h-4 w-4" />,
-                route: "/image/remove-bg",
-                description: "Remove image backgrounds",
-            },
-            {
-                label: "OCR Formatter",
-                icon: <FileText className="h-4 w-4" />,
-                route: "/image/ocr-doc-formatter",
-                description: "Extract & format text from images",
             },
         ],
     },

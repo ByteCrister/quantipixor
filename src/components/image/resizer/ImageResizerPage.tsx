@@ -6,7 +6,7 @@ import {
   RESIZER_CAPABILITIES,
   RESIZER_FAQS,
   RESIZER_WORKFLOW_STEPS,
-} from "./resizerContent";
+} from "../../../data/resizer-content";
 
 const HEADER_BADGES = [
   { label: "Worker Pool · Local", variant: "success" as const, showCheckIcon: true },
@@ -19,8 +19,9 @@ const FORMAT_CHIPS = [
   "WebP",
   "AVIF",
   "2× Step Scaling",
+  "9-Point Focal Crop",
   "Transparent Pad",
-  "Batch ZIP",
+  "Before/After Compare",
 ] as const;
 
 const GUARANTEES = [
@@ -28,25 +29,25 @@ const GUARANTEES = [
     icon: Lock,
     title: "Zero server uploads",
     description:
-      "All decoding, step scaling, WebAssembly encoding, and ZIP archiving remain completely inside local browser memory.",
+      "All binary inspection, step scaling, WebAssembly encoding, before/after previews, and ZIP archiving execute strictly inside local browser memory.",
   },
   {
     icon: Scaling,
     title: "2× progressive step downscaling",
     description:
-      "Multi-step resampling keeps icons, UI screenshots, and fine product textures crisp without moiré shimmer.",
+      "Multi-step resampling keeps icons, UI screenshots, and fine product textures crisp without moiré shimmer or wasted intermediate canvas copies.",
   },
   {
     icon: Layers,
-    title: "True transparency preservation",
+    title: "True transparency & focal crop control",
     description:
-      "Pad mode supports pure transparent margins alongside studio white or black—never corrupting PNG cutouts.",
+      "Pad mode supports pure transparent margins alongside studio white, black, or custom hex colors, while Cover crop lets you anchor any corner or edge.",
   },
   {
     icon: Cpu,
     title: "Parallel OffscreenCanvas workers",
     description:
-      "Processes large image batches cleanly across Web Workers while releasing intermediate canvas memory immediately.",
+      "Processes large image batches cleanly across bounded Web Workers with heavy-file RAM throttling and instant cancellation.",
   },
 ] as const;
 
@@ -67,7 +68,7 @@ export default function ImageResizerPage() {
           categoryLabel="Image tools"
           titleLeading="Batch image"
           titleAccent="resizer"
-          description="Resize images in bulk by exact pixels, percentage scale, or social presets. Features 2× progressive sharpening, transparent studio padding, Web Worker processing, and fast ZIP export."
+          description="Resize single photos or up to 1,500 images by exact pixels, percentage scale, or social presets. Features 2× progressive sharpening, 9-point focal cropping, transparent studio padding, and before/after comparison."
           badges={HEADER_BADGES}
           formatChips={FORMAT_CHIPS}
         />
@@ -80,21 +81,21 @@ export default function ImageResizerPage() {
           workflowDescription="Prepare social graphics, clean e-commerce thumbnails, and responsive web assets in four fast steps."
           workflowSteps={RESIZER_WORKFLOW_STEPS}
           capabilitiesHeading="Engineered for crispness, speed, and alpha control"
-          capabilitiesDescription="Combines bounded Web Workers, progressive scaling, transparency-aware padding, and tuned WebAssembly encoders."
+          capabilitiesDescription="Combines bounded Web Workers, progressive scaling, focal-anchored cropping, transparency-aware padding, and tuned WebAssembly encoders."
           capabilities={RESIZER_CAPABILITIES}
           capabilitiesActionLink={{
             label: "Need strict file-size budgets? Try Batch Image Compressor",
             href: "/image/batch-compressor",
           }}
           acceptedFormatsLabel="Supported inputs & codecs"
-          acceptedFormatsText="Reads JPEG, PNG, WebP, GIF, BMP, AVIF, and SVG (up to 35 MB each). Exports smart Auto, PNG (OxiPNG), JPEG (MozJPEG), WebP (libwebp Sharp YUV), and AVIF."
+          acceptedFormatsText="Reads PNG, JPEG, WebP, AVIF, GIF, BMP, ICO, and SVG (up to 35 MB each; up to 1,500 files per queue). Exports smart Auto, Keep Original, PNG (OxiPNG), JPEG (MozJPEG), WebP (libwebp Sharp YUV), and AVIF."
           guaranteesHeading="Browser-native privacy and production output quality"
           guarantees={GUARANTEES}
-          calloutPrompt="Also need background cutouts or multi-format conversions? Jump directly to Background Remover or Image Converter."
+          calloutPrompt="Also need batch size compression, format conversions, or multi-size favicons?"
           relatedLinks={[
             { label: "Batch Compressor", href: "/image/batch-compressor" },
             { label: "Image Converter", href: "/image/converter" },
-            { label: "Background Remover", href: "/image/remove-bg" },
+            { label: "Favicon Generator", href: "/image/generate-favicon" },
           ]}
           faqs={RESIZER_FAQS}
         />

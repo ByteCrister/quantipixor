@@ -1,4 +1,4 @@
-// Server Component — section header, all 8 feature cards (titles, descriptions,
+// Server Component — section header, all 6 feature cards (titles, descriptions,
 // icons), and footer summary pill are rendered on the server.
 // MotionUiWrappers provide hydration-safe scroll reveal, stagger, and hover physics.
 
@@ -7,8 +7,6 @@ import { ShieldCheck } from "lucide-react";
 import {
   FaLayerGroup,
   FaExchangeAlt,
-  FaEraser,
-  FaFileAlt,
   FaImage,
   FaExpandArrowsAlt,
   FaProjectDiagram,
@@ -50,24 +48,6 @@ const features = [
     title: "Image Converter",
     description:
       "Convert between JPEG, PNG, WebP, AVIF, and Base64 — entirely in your browser with an interactive crop tool.",
-  },
-  {
-    icon: FaEraser,
-    accent: "from-[#07CA6B]/25 to-[#07CA6B]/5",
-    ring: "ring-[#07CA6B]/25",
-    iconClass: "text-[#07CA6B]",
-    title: "AI Background Removal",
-    description:
-      "Remove backgrounds using on-device AI (@imgly) with a HuggingFace server-side fallback for maximum reliability.",
-  },
-  {
-    icon: FaFileAlt,
-    accent: "from-[#E89558]/25 to-[#E89558]/5",
-    ring: "ring-[#E89558]/30",
-    iconClass: "text-[#c2410c] dark:text-[#fcd9a6]",
-    title: "OCR Document Formatter",
-    description:
-      "Extract text from images using Gemini, OCR.Space, or Tesseract.js. Export as .docx in 5 languages.",
   },
   {
     icon: FaImage,
@@ -143,7 +123,7 @@ const FeaturesSection: React.FC = () => {
             Everything You Need.
           </h2>
           <p className="mt-3 text-lg text-[#141414]/70 dark:text-white/65">
-            Ten tools. One platform. Built for{" "}
+            Nine tools. One platform. Built for{" "}
             <span className="font-semibold text-[#1856FF] dark:text-[#a5c4ff]">speed</span>,{" "}
             <span className="font-semibold text-[#3A344E] dark:text-white/85">privacy</span>, and{" "}
             <span className="font-semibold text-[#07CA6B]">developer productivity</span>.
@@ -153,21 +133,18 @@ const FeaturesSection: React.FC = () => {
         {/* Server-rendered cards composed inside client stagger & hover wrappers */}
         <StaggerContainer
           as="ul"
-          className="mt-14 grid list-none grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
+          className="mt-14 grid list-none grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
           delay={0.06}
           staggerDelay={0.08}
           viewport={{ once: true, margin: "-40px" }}
         >
-          {features.map((feature, idx) => {
+          {features.map((feature) => {
             const Icon = feature.icon;
             return (
               <StaggerItem
                 as="li"
                 key={feature.title}
-                className={cn(
-                  "h-full min-h-0",
-                  (idx === 6 || idx === 7) && "xl:col-span-2"
-                )}
+                className="h-full min-h-0"
               >
                 <HoverCard className="h-full rounded-2xl">
                   <Card

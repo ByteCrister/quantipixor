@@ -1,5 +1,14 @@
 import { create } from "zustand";
-import { nanoid } from "nanoid";
+
+let fallbackSeq = 0;
+
+function createToastId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID().slice(0, 8);
+  }
+  fallbackSeq += 1;
+  return `toast-${Date.now().toString(36)}-${fallbackSeq}`;
+}
 
 export type ToastVariant = "success" | "error" | "info" | "warning";
 
@@ -21,7 +30,7 @@ interface ToastState {
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
   push: (toast) => {
-    const id = nanoid(8);
+    const id = createToastId();
     set((s) => ({ toasts: [...s.toasts, { ...toast, id }] }));
     return id;
   },

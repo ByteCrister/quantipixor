@@ -14,10 +14,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/mock/stripe-test-customers", priority: 0.85 },
     { path: "/image/resizer", priority: 0.9 },
     { path: "/image/converter", priority: 0.9 },
-    { path: "/image/remove-bg", priority: 0.9 },
     { path: "/image/batch-compressor", priority: 0.9 },
     { path: "/image/generate-favicon", priority: 0.8 },
-    { path: "/image/ocr-doc-formatter", priority: 0.8 },
     { path: "/about", priority: 0.7 },
     { path: "/help", priority: 0.7 },
   ];

@@ -13,26 +13,21 @@ import {
   SiTailwindcss,
   SiFramer,
   SiRadixui,
-  SiHuggingface,
   SiVercel,
   SiMongodb,
   SiStripe,
-  SiGoogle,
 } from "react-icons/si";
 import { LuDatabase } from "react-icons/lu";
 import {
   Shield,
   FileImage,
   ArrowLeftRight,
-  Eraser,
-  ScanText,
   Globe,
   Maximize,
   Code2,
   Users,
   CreditCard,
   GitBranch,
-  Cpu,
 } from "lucide-react";
 
 import { SOCIAL_LINKS } from "@/const/social-links.const";
@@ -77,16 +72,6 @@ const TOOLS = [
     icon: ArrowLeftRight,
     label: "Image Converter",
     desc: "Convert between JPEG, PNG, WebP, AVIF and more formats with cropping via react-easy-crop.",
-  },
-  {
-    icon: Eraser,
-    label: "AI Background Removal",
-    desc: "Remove image backgrounds using on-device AI (@imgly) or server fallback via HuggingFace and Gradio.",
-  },
-  {
-    icon: ScanText,
-    label: "OCR Document Formatter",
-    desc: "Extract text with Google Gemini, OCR.Space, or Tesseract.js. Supports English, Bengali, Arabic, Hindi, Spanish. Export as .docx.",
   },
   {
     icon: Globe,
@@ -137,20 +122,12 @@ const ALL_TECH = [
   { label: "react-easy-crop" },
   { label: "JSZip" },
   { label: "Sharp" },
-  { label: "to-ico / icojs" },
-  { label: "Tesseract.js" },
-  { icon: SiGoogle, label: "Google Gemini" },
-  { label: "@imgly/background-removal" },
-  { icon: SiHuggingface, label: "HuggingFace" },
-  { label: "Gradio" },
-  { icon: Cpu, label: "Groq SDK" },
   { label: "Upstash Redis" },
   { icon: SiVercel, label: "Vercel Blob" },
   { icon: SiMongodb, label: "MongoDB" },
   { icon: SiStripe, label: "Stripe" },
   { label: "Mermaid.js" },
   { label: "PlantUML" },
-  { label: "docx / html-docx-js" },
   { label: "Plus Jakarta Sans" },
   { label: "JetBrains Mono" },
 ];
@@ -268,8 +245,8 @@ export default function AboutPage() {
             {...fadeUp(0.16)}
             className="mb-10 max-w-xl text-base leading-relaxed text-gray-500 dark:text-white/50"
           >
-            A privacy‑first multi‑tool suite — compress, convert, extract, diagram, and
-            generate mock data. Most processing stays in your browser; sensitive tasks
+            A privacy‑first multi‑tool suite — compress, convert, resize, diagram, and
+            generate mock data. Almost everything runs in your browser; optional server tasks
             use secure, transient API routes.
           </motion.p>
 
@@ -282,7 +259,7 @@ export default function AboutPage() {
             className="flex flex-wrap justify-center gap-3"
           >
             {[
-              ["10+", "Tools"],
+              ["9", "Tools"],
               ["18+", "Input formats"],
               ["0", "Data uploaded"],
               ["MIT", "Licensed"],
@@ -311,10 +288,10 @@ export default function AboutPage() {
             What it does
           </motion.h2>
           <motion.p {...fadeUp(0.14)} className="max-w-2xl text-base leading-relaxed text-gray-500 dark:text-white/50">
-            Quantipixor blends client‑side canvas processing with secure serverless APIs to deliver
-            a wide array of tools — image editing, OCR, diagramming, and developer utilities —
+            Quantipixor blends client‑side canvas processing with lightweight serverless APIs to deliver
+            a wide array of tools — image editing, document compression, diagramming, and developer utilities —
             without sacrificing privacy. Files are processed locally whenever possible; for features
-            that require server power (OCR, background removal, favicon generation, mock data),
+            that use server endpoints (favicon generation, mock data),
             data is transmitted transiently and never stored.
           </motion.p>
         </section>
@@ -403,9 +380,9 @@ export default function AboutPage() {
               <div>
                 <h3 className="mb-2 font-['Plus_Jakarta_Sans'] text-lg font-semibold">Privacy Statement</h3>
                 <p className="text-sm leading-relaxed text-gray-600 dark:text-white/50">
-                  Image tools (compressor, converter, resizer) and JSON Viewer run entirely in your
+                  Image tools (compressor, converter, resizer), document compression, and JSON Viewer run entirely in your
                   browser using the Canvas API, FileReader, and Web Workers — no data leaves your
-                  device. For OCR, background removal, favicon generation, and mock profiles,
+                  device. For favicon generation and mock profiles,
                   requests are sent to secure API routes over HTTPS. Transient data is processed in
                   memory, with Upstash Redis rate limiting and Vercel Blob for temporary storage.
                   Stripe test publishable keys and session records are held in memory only and

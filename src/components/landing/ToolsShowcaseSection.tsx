@@ -1,4 +1,4 @@
-// Server Component — section header and all 10 tool link cards are rendered
+// Server Component — section header and all 9 tool link cards are rendered
 // on the server as semantic <ul><li><Link> markup for SEO crawlability.
 // Scroll-reveal and spring hover animations are composed via MotionUiWrappers.
 
@@ -7,8 +7,6 @@ import Link from "next/link";
 import {
   FaLayerGroup,
   FaExchangeAlt,
-  FaEraser,
-  FaFileAlt,
   FaImage,
   FaExpandArrowsAlt,
   FaFileArchive,
@@ -52,22 +50,6 @@ const tools = [
     route: "/image/converter",
     iconClass: "text-[#7C3AED] dark:text-[#c4b5fd]",
     accentBg: "bg-[#7C3AED]/10 dark:bg-[#7C3AED]/20",
-  },
-  {
-    icon: FaEraser,
-    name: "Remove Background",
-    description: "AI-powered background removal",
-    route: "/image/remove-bg",
-    iconClass: "text-[#07CA6B]",
-    accentBg: "bg-[#07CA6B]/10 dark:bg-[#07CA6B]/20",
-  },
-  {
-    icon: FaFileAlt,
-    name: "OCR Formatter",
-    description: "Extract text, export .docx",
-    route: "/image/ocr-doc-formatter",
-    iconClass: "text-[#c2410c] dark:text-[#fcd9a6]",
-    accentBg: "bg-[#E89558]/10 dark:bg-[#E89558]/20",
   },
   {
     icon: FaImage,

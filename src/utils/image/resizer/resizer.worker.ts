@@ -18,6 +18,7 @@ export interface ResizerWorkerSuccess {
   sourceWidth: number;
   sourceHeight: number;
   hasAlpha: boolean;
+  durationMs: number;
 }
 
 export interface ResizerWorkerError {
@@ -31,13 +32,26 @@ export type ResizerWorkerResponse =
   | ResizerWorkerSuccess
   | ResizerWorkerError;
 
+async function isSvgPayload(blob: Blob, fileName: string): Promise<boolean> {
+  if (blob.type === "image/svg+xml" || /\.svg$/i.test(fileName)) return true;
+  try {
+    const head = await blob.slice(0, Math.min(512, blob.size)).text();
+    const trimmed = head.trimStart().toLowerCase();
+    return (
+      trimmed.startsWith("<svg") ||
+      (trimmed.startsWith("<?xml") && trimmed.includes("<svg")) ||
+      trimmed.startsWith("<!doctype svg")
+    );
+  } catch {
+    return false;
+  }
+}
+
 self.addEventListener("message", async (event: MessageEvent<ResizerWorkerRequest>) => {
   const { id, fileBlob, fileName, config } = event.data;
 
   try {
-    const isSvg =
-      fileBlob.type === "image/svg+xml" || /\.svg$/i.test(fileName);
-    if (isSvg && typeof createImageBitmap === "function") {
+    if (await isSvgPayload(fileBlob, fileName)) {
       // Browser workers often lack DOM SVG parser support; route SVGs cleanly to main thread
       const msg: ResizerWorkerError = {
         type: "error",
@@ -63,14 +77,17 @@ self.addEventListener("message", async (event: MessageEvent<ResizerWorkerRequest
       sourceWidth: outcome.sourceWidth,
       sourceHeight: outcome.sourceHeight,
       hasAlpha: outcome.hasAlpha,
+      durationMs: outcome.durationMs,
     };
 
     (self as unknown as Worker).postMessage(response, [buffer]);
   } catch (err) {
     const msg =
       err instanceof Error ? err.message : "Worker failed to resize image.";
+    const isLegacyContainer = /\.(ico|cur|bmp|tiff?)$/i.test(fileName);
     const needsDomFallback =
-      /createImageBitmap|SVG|Canvas API is unavailable|decode image/i.test(msg);
+      /OffscreenCanvas|Canvas API is unavailable|createImageBitmap/i.test(msg) ||
+      (isLegacyContainer && /decode/i.test(msg));
 
     const errResponse: ResizerWorkerError = {
       type: "error",

@@ -6,7 +6,7 @@ import {
   CONVERTER_CAPABILITIES,
   CONVERTER_FAQS,
   CONVERTER_WORKFLOW_STEPS,
-} from "./converterContent";
+} from "../../../data/converter-content";
 
 const HEADER_BADGES = [
   { label: "Local", variant: "success" as const, showCheckIcon: true },

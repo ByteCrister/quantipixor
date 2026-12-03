@@ -1,4 +1,4 @@
-import { Focus, Layers, Lock, ShieldCheck } from "lucide-react";
+import { Cpu, Focus, Lock, ShieldCheck } from "lucide-react";
 import { ToolPageHeader } from "@/components/image/shared/ToolPageHeader";
 import { ToolSeoSection } from "@/components/image/shared/ToolSeoSection";
 import FaviconGeneratorWorkspace from "./client/FaviconGeneratorWorkspace";
@@ -6,20 +6,21 @@ import {
   FAVICON_CAPABILITIES,
   FAVICON_FAQS,
   FAVICON_WORKFLOW_STEPS,
-} from "./faviconContent";
+} from "../../../data/favicon-content";
 
 const HEADER_BADGES = [
-  { label: "100% Local", variant: "success" as const, showCheckIcon: true },
+  { label: "100% Local · Worker", variant: "success" as const, showCheckIcon: true },
   { label: "Max 10 MB", variant: "outline" as const, mono: true },
 ];
 
 const FORMAT_CHIPS = [
-  "PNG 16–512",
-  "Apple Touch 180",
   "Multi-res favicon.ico",
-  "favicon.svg",
+  "PNG 16–1024",
+  "Apple Touch 180",
+  "PWA 192/512 + Maskable",
+  "Vector favicon.svg",
   "site.webmanifest",
-  "browserconfig.xml",
+  "HTML & Next.js Tags",
 ] as const;
 
 const GUARANTEES = [
@@ -27,25 +28,25 @@ const GUARANTEES = [
     icon: Lock,
     title: "Zero server uploads",
     description:
-      "Your logo, brand assets, cropping, ICO packing, and ZIP creation remain entirely inside your browser.",
+      "Every decode, square composition, OxiPNG WASM compression, ICO binary frame, and ZIP archive stays inside your local browser memory.",
   },
   {
     icon: Focus,
-    title: "Crisp 16×16 & 32×32 icons",
+    title: "Halo-free micro-icon sharpness",
     description:
-      "Multi-step 2× downscaling paired with subtle edge sharpening keeps tiny browser-tab icons legible instead of muddy.",
+      "Progressive 2× mipmap downscaling paired with premultiplied-alpha edge sharpening keeps 16×16 and 32×32 icons crisp without edge halos.",
   },
   {
     icon: ShieldCheck,
-    title: "Transparency & SVG preserved",
+    title: "iOS & dark-tab ready",
     description:
-      "Full 8-bit alpha stays intact across all PNG and ICO frames, plus SVG inputs export favicon.svg alongside raster sizes.",
+      "Preview transparency on both light and dark browser tabs simultaneously, and protect apple-touch-icon.png from black transparent fills on iOS.",
   },
   {
-    icon: Layers,
-    title: "Complete deployment bundle",
+    icon: Cpu,
+    title: "Responsive Web Worker pipeline",
     description:
-      "Includes desktop ICO, Apple Touch Icon, Android Chrome 192/512 icons, Windows tile config, webmanifest, and copyable HTML tags.",
+      "Heavy OxiPNG encoding, ICO assembly, and ZIP packaging execute off the main UI thread with clean cancellation and instant live previews.",
   },
 ] as const;
 
@@ -61,12 +62,12 @@ export default function FaviconGeneratorPage() {
         aria-hidden="true"
       />
 
-      <div className="relative mx-auto max-w-4xl px-4 py-8 md:px-6 md:py-12">
+      <div className="relative mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-12">
         <ToolPageHeader
           categoryLabel="Image tools"
           titleLeading="Favicon"
           titleAccent="generator"
-          description="Upload your logo or SVG, frame a crisp square crop, and generate a complete multi-resolution favicon ZIP package — processed 100% locally in your browser."
+          description="Upload or paste any logo or SVG, frame and style your square icon with live light/dark tab & iOS previews, and export a production-ready favicon ZIP or individual assets — 100% locally in your browser."
           badges={HEADER_BADGES}
           formatChips={FORMAT_CHIPS}
         />
@@ -76,21 +77,23 @@ export default function FaviconGeneratorPage() {
         <ToolSeoSection
           idPrefix="favicon"
           workflowHeading="How favicon generation works"
-          workflowDescription="Turn any high-resolution logo or vector SVG into a production-ready favicon suite in four quick steps."
+          workflowDescription="Transform any high-resolution logo, wordmark, or vector SVG into a verified multi-platform icon suite in four steps."
           workflowSteps={FAVICON_WORKFLOW_STEPS}
-          capabilitiesBadge="Package contents"
-          capabilitiesHeading="Every icon size and manifest file your site needs"
-          capabilitiesDescription="Exports desktop, iOS, Android, PWA, and Windows assets together with ready-to-paste HTML link tags."
+          capabilitiesBadge="Package & standards"
+          capabilitiesHeading="Every icon format, manifest, and tag snippet in sync"
+          capabilitiesDescription="Choose Complete Bundle, Modern Minimal, or custom PNG dimensions — generated snippets and manifests always match the exact files you export."
           capabilities={FAVICON_CAPABILITIES}
           capabilitiesActionLink={{
-            label: "Need to convert assets first? Open Image Converter",
+            label: "Need to convert or optimize source art? Open Image Converter",
             href: "/image/converter",
           }}
-          guaranteesHeading="Designed for sharp micro-icons and modern browsers"
+          acceptedFormatsLabel="Supported input formats & export outputs"
+          acceptedFormatsText="Reads PNG, APNG, JPEG, WebP, SVG, AVIF, GIF, BMP, and ICO (up to 10 MB). Exports spec-compliant multi-resolution favicon.ico, OxiPNG-optimized PNGs (16–1024 px), Apple Touch Icon (180×180), Android Chrome PWA (192×192, 512×512, optional maskable), style-matched favicon.svg, site.webmanifest, optional browserconfig.xml, HTML <head> tags, and Next.js Metadata."
+          guaranteesHeading="Engineered for crisp micro-icons and real-world browser compatibility"
           guarantees={GUARANTEES}
-          calloutPrompt="Need to strip a background or optimize PNGs first?"
+          calloutPrompt="Also need batch resizing, format conversions, or bulk compression?"
           relatedLinks={[
-            { label: "Background Remover", href: "/image/remove-bg" },
+            { label: "Image Resizer", href: "/image/resizer" },
             { label: "Batch Compressor", href: "/image/batch-compressor" },
             { label: "Read Favicon Guide", href: "/help#favicon" },
           ]}

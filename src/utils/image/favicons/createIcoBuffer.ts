@@ -9,6 +9,7 @@ interface RawFrame {
   width: number;
   height: number;
   dib: Buffer;
+  andMask: Buffer;
 }
 
 function createHeader(count: number): Buffer {
@@ -21,7 +22,7 @@ function createHeader(count: number): Buffer {
 
 function createDirectoryEntry(frame: RawFrame, offset: number): Buffer {
   const buf = Buffer.alloc(ICONDIRENTRY_SIZE);
-  const size = BITMAPINFOHEADER_SIZE + frame.dib.length;
+  const size = BITMAPINFOHEADER_SIZE + frame.dib.length + frame.andMask.length;
 
   buf.writeUInt8(frame.width >= 256 ? 0 : frame.width, 0);
   buf.writeUInt8(frame.height >= 256 ? 0 : frame.height, 1);
@@ -46,29 +47,48 @@ function createBitmapInfoHeader(width: number, height: number, dataLength: numbe
   return buf;
 }
 
-function rgbaToBottomUpBgra(rgba: Buffer, width: number, height: number): Buffer {
+function rgbaToBottomUpBgraAndMask(
+  rgba: Buffer,
+  width: number,
+  height: number,
+): { dib: Buffer; andMask: Buffer } {
   const rowBytes = width * CHANNELS_RGBA;
   const dib = Buffer.allocUnsafe(rgba.length);
+  const andStride = ((width + 31) >>> 5) * 4;
+  const andMask = Buffer.alloc(andStride * height);
 
   for (let y = 0; y < height; y++) {
     const srcRow = y * rowBytes;
-    const dstRow = (height - 1 - y) * rowBytes;
-    for (let x = 0; x < rowBytes; x += CHANNELS_RGBA) {
-      const s = srcRow + x;
-      const d = dstRow + x;
-      dib[d] = rgba[s + 2]; // B
-      dib[d + 1] = rgba[s + 1]; // G
-      dib[d + 2] = rgba[s]; // R
-      dib[d + 3] = rgba[s + 3]; // A
+    const dstY = height - 1 - y;
+    const dstRow = dstY * rowBytes;
+    const andRowOffset = dstY * andStride;
+
+    for (let x = 0; x < width; x++) {
+      const s = srcRow + x * CHANNELS_RGBA;
+      const d = dstRow + x * CHANNELS_RGBA;
+      const alpha = rgba[s + 3]!;
+
+      if (alpha === 0) {
+        dib[d] = 0;
+        dib[d + 1] = 0;
+        dib[d + 2] = 0;
+        dib[d + 3] = 0;
+        andMask[andRowOffset + (x >>> 3)] |= 0x80 >>> (x & 7);
+      } else {
+        dib[d] = rgba[s + 2]!; // B
+        dib[d + 1] = rgba[s + 1]!; // G
+        dib[d + 2] = rgba[s]!; // R
+        dib[d + 3] = alpha; // A
+      }
     }
   }
 
-  return dib;
+  return { dib, andMask };
 }
 
 /**
  * Packs one or more PNG/image buffers into a multi-resolution `.ico` Buffer
- * using Sharp for decoding and uncompressed 32-bit BGRA DIB encoding.
+ * using Sharp for decoding and uncompressed 32-bit BGRA DIB + 1-bpp AND mask encoding.
  */
 export async function createIcoBuffer(imageBuffers: Buffer[]): Promise<Buffer> {
   if (imageBuffers.length === 0) {
@@ -86,10 +106,12 @@ export async function createIcoBuffer(imageBuffers: Buffer[]): Promise<Buffer> {
         throw new Error(`ICO frame dimensions must be <= 256px (got ${info.width}x${info.height})`);
       }
 
+      const { dib, andMask } = rgbaToBottomUpBgraAndMask(data, info.width, info.height);
       return {
         width: info.width,
         height: info.height,
-        dib: rgbaToBottomUpBgra(data, info.width, info.height),
+        dib,
+        andMask,
       };
     }),
   );
@@ -100,12 +122,19 @@ export async function createIcoBuffer(imageBuffers: Buffer[]): Promise<Buffer> {
 
   for (const frame of frames) {
     parts.push(createDirectoryEntry(frame, offset));
-    offset += BITMAPINFOHEADER_SIZE + frame.dib.length;
+    offset += BITMAPINFOHEADER_SIZE + frame.dib.length + frame.andMask.length;
   }
 
   for (const frame of frames) {
-    parts.push(createBitmapInfoHeader(frame.width, frame.height, frame.dib.length));
+    parts.push(
+      createBitmapInfoHeader(
+        frame.width,
+        frame.height,
+        frame.dib.length + frame.andMask.length,
+      ),
+    );
     parts.push(frame.dib);
+    parts.push(frame.andMask);
   }
 
   return Buffer.concat(parts, offset);

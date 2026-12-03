@@ -170,11 +170,11 @@ export default function DocumentCompressorPage() {
           acceptedFormatsText={`PDF (.pdf), Microsoft Word (.docx), PowerPoint (.pptx), Excel (.xlsx), and OpenDocument (.odt, .ods, .odp) — up to ${MAX_DOCUMENT_SIZE_MB} MB per file and ${MAX_TOTAL_DOCUMENTS} documents per queue.`}
           guaranteesHeading="Built for privacy, fidelity, and reliability"
           guarantees={GUARANTEES}
-          calloutPrompt="Need to extract text from scanned document images into an editable DOCX or compress bulk image assets?"
+          calloutPrompt="Need to resize graphics, convert formats, or compress bulk image assets?"
           relatedLinks={[
-            { label: "OCR Document Formatter", href: "/image/ocr-doc-formatter" },
             { label: "Batch Image Compressor", href: "/image/batch-compressor" },
             { label: "Image Resizer", href: "/image/resizer" },
+            { label: "Image Converter", href: "/image/converter" },
           ]}
           faqs={DOCUMENT_COMPRESSOR_FAQS}
         />

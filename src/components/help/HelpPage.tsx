@@ -23,9 +23,6 @@ import {
     Globe,
     CheckCircle2,
     ArrowRight,
-    Scissors,
-    Cpu,
-    FileText,
     Eye,
     Code,
     FileJson,
@@ -295,81 +292,12 @@ const CONVERTER_STEPS = [
     },
 ];
 
-const REMOVEBG_STEPS = [
-    {
-        num: "01",
-        icon: Upload,
-        title: "Upload",
-        desc: "Drop or select any image. Supported: JPEG, PNG, WebP.",
-        gradient: "from-green-500 to-emerald-600",
-        bgLight: "bg-green-50",
-        bgDark: "dark:bg-green-500/5",
-    },
-    {
-        num: "02",
-        icon: Scissors,
-        title: "Process",
-        desc: "Click Remove Background. The tool first tries @imgly's on-device AI model (no data leaves your browser). If the model fails to load, it falls back to a server-side HuggingFace inference call.",
-        gradient: "from-teal-500 to-cyan-600",
-        bgLight: "bg-teal-50",
-        bgDark: "dark:bg-teal-500/5",
-    },
-    {
-        num: "03",
-        icon: Download,
-        title: "Download",
-        desc: "Download the result as a transparent PNG. Use the preview toggle to check edges before downloading.",
-        gradient: "from-blue-500 to-indigo-600",
-        bgLight: "bg-blue-50",
-        bgDark: "dark:bg-blue-500/5",
-    },
-];
-
-const OCR_STEPS = [
-    {
-        num: "01",
-        icon: Upload,
-        title: "Upload",
-        desc: "Select an image containing printed or handwritten text (JPEG, PNG, WebP).",
-        gradient: "from-amber-500 to-orange-600",
-        bgLight: "bg-amber-50",
-        bgDark: "dark:bg-amber-500/5",
-    },
-    {
-        num: "02",
-        icon: Cpu,
-        title: "Choose Engine",
-        desc: "Pick an OCR engine: Gemini (best accuracy, requires API key), OCR.Space (cloud, no key needed), or Tesseract.js (fully local, no network).",
-        gradient: "from-orange-500 to-red-600",
-        bgLight: "bg-orange-50",
-        bgDark: "dark:bg-orange-500/5",
-    },
-    {
-        num: "03",
-        icon: FileText,
-        title: "Extract",
-        desc: "Click Extract. The tool returns structured text with paragraph detection and formatting hints.",
-        gradient: "from-purple-500 to-pink-600",
-        bgLight: "bg-purple-50",
-        bgDark: "dark:bg-purple-500/5",
-    },
-    {
-        num: "04",
-        icon: Download,
-        title: "Export",
-        desc: "Download the result as a .docx file. Supports 5 languages: English, French, German, Spanish, Portuguese.",
-        gradient: "from-emerald-500 to-teal-600",
-        bgLight: "bg-emerald-50",
-        bgDark: "dark:bg-emerald-500/5",
-    },
-];
-
 const FAVICON_STEPS = [
     {
         num: "01",
         icon: Upload,
         title: "Upload",
-        desc: "Select a square image (PNG recommended, min 256×256 px). Non-square images are auto-cropped to the largest centered square.",
+        desc: "Drop, browse, or paste (Ctrl+V) a PNG, SVG, WebP, JPEG, AVIF, GIF, BMP, or ICO image. Non-square logos fit cleanly with Contain or Cover framing.",
         gradient: "from-indigo-500 to-purple-600",
         bgLight: "bg-indigo-50",
         bgDark: "dark:bg-indigo-500/5",
@@ -378,7 +306,7 @@ const FAVICON_STEPS = [
         num: "02",
         icon: Eye,
         title: "Preview",
-        desc: "The tool generates previews at 16×16, 32×32, 48×48, and 256×256 px. Verify sharpness at small sizes before downloading.",
+        desc: "Verify crispness live at 16×16, 32×32, 48×48, and 180×180 px across light/dark browser tabs, Search snippets, and iOS Home Screen tiles.",
         gradient: "from-purple-500 to-pink-600",
         bgLight: "bg-purple-50",
         bgDark: "dark:bg-purple-500/5",
@@ -387,7 +315,7 @@ const FAVICON_STEPS = [
         num: "03",
         icon: Download,
         title: "Download",
-        desc: "Click Generate. You receive a multi-resolution .ico file processed by Sharp on the server. Drop it in your project root as favicon.ico.",
+        desc: "Build your multi-resolution favicon.ico, PNGs, SVG, site.webmanifest, and HTML/Next.js snippets locally in a Web Worker and save as ZIP or individual files.",
         gradient: "from-blue-500 to-indigo-600",
         bgLight: "bg-blue-50",
         bgDark: "dark:bg-blue-500/5",
@@ -551,12 +479,6 @@ const CONVERTER_CONFIG = [
     { setting: "Crop", range: "optional", default: "off", desc: "Trim image before converting" },
 ];
 
-const OCR_CONFIG = [
-    { setting: "Engine", range: "Gemini / OCR.Space / Tesseract", default: "Tesseract", desc: "OCR backend" },
-    { setting: "Language", range: "en/fr/de/es/pt", default: "en", desc: "Output language" },
-    { setting: "Export format", range: ".docx / plain text", default: ".docx", desc: "Download format" },
-];
-
 const RESIZER_CONFIG = [
     { setting: "Width", range: "1 – 8000 px", default: "original", desc: "Output width in pixels" },
     { setting: "Height", range: "1 – 8000 px", default: "original", desc: "Output height in pixels" },
@@ -587,24 +509,6 @@ const FAQS = [
         q: "Why does my converted file look different from the original?",
         a: "JPEG and WebP are lossy formats. If you need pixel-perfect output, choose PNG. The quality slider controls the compression level for JPEG and WebP.",
     },
-    // AI Background Removal
-    {
-        q: "The background removal result has rough edges — what can I do?",
-        a: "The on-device @imgly model works best on images with clear contrast between subject and background. For complex scenes, try the HuggingFace server fallback, which uses a different model.",
-    },
-    {
-        q: "I hit a rate limit on background removal — what does that mean?",
-        a: "The server-side HuggingFace fallback is rate-limited via Redis. If you see a rate limit error, wait 60 seconds and try again, or use the on-device model by refreshing the page.",
-    },
-    // OCR Formatter
-    {
-        q: "Which OCR engine should I use?",
-        a: "Use Gemini for the best accuracy on complex documents (requires a Google API key). Use OCR.Space for a quick cloud option with no setup. Use Tesseract.js for fully private, offline extraction.",
-    },
-    {
-        q: "Why is my .docx export empty?",
-        a: "This usually means the OCR engine returned no text. Check that the image has sufficient resolution (at least 150 DPI) and that the text is not rotated more than 15 degrees.",
-    },
     // Diagram Studio
     {
         q: "My diagram syntax is correct but nothing renders — why?",
@@ -625,8 +529,6 @@ const FAQS = [
 const TOOLS = [
     { id: "compressor", label: "Batch Compressor", category: "Image Tools", route: "/image/batch-compressor" },
     { id: "converter", label: "Image Converter", category: "Image Tools", route: "/image/converter" },
-    { id: "removebg", label: "Remove BG", category: "Image Tools", route: "/image/remove-bg" },
-    { id: "ocr", label: "OCR Formatter", category: "Image Tools", route: "/image/ocr-doc-formatter" },
     { id: "favicon", label: "Favicon Generator", category: "Image Tools", route: "/image/generate-favicon" },
     { id: "resizer", label: "Image Resizer", category: "Image Tools", route: "/image/resizer" },
     { id: "diagrams", label: "Diagram Studio", category: "Developer Tools", route: "/diagrams" },
@@ -756,7 +658,7 @@ export default function HelpPage() {
                         transition={{ delay: 0.5, duration: 0.6 }}
                         className="mx-auto max-w-2xl text-lg text-gray-600 dark:text-white/50"
                     >
-                        Step-by-step guides, configuration references, and troubleshooting for all 10 Quantipixor tools.
+                        Step-by-step guides, configuration references, and troubleshooting for Quantipixor tools.
                     </motion.p>
                 </motion.div>
 
@@ -932,76 +834,7 @@ export default function HelpPage() {
                     </motion.div>
                 </section>
 
-                {/* 3. AI Background Removal */}
-                <section id="removebg" className="mb-28 scroll-mt-24">
-                    <SectionLabel>Image Tools</SectionLabel>
-                    <motion.h2
-                        {...fadeUp(0.06)}
-                        className="mb-2 text-3xl font-bold tracking-tight"
-                        style={{ fontFamily: "var(--font-space-grotesk)" }}
-                    >
-                        AI Background Removal
-                    </motion.h2>
-                    <motion.p {...fadeUp(0.1)} className="mb-8 text-gray-600 dark:text-white/50">
-                        Remove image backgrounds with on-device AI or HuggingFace fallback.
-                        <Link href="/image/remove-bg" className="ml-2 inline-flex items-center gap-1 text-blue-600 underline underline-offset-2 dark:text-blue-400">
-                            Open Tool → <ArrowRight size={14} />
-                        </Link>
-                    </motion.p>
-
-                    <div className="grid gap-6 sm:grid-cols-3">
-                        {REMOVEBG_STEPS.map((step, idx) => (
-                            <StepCard key={step.title} step={step} index={idx} />
-                        ))}
-                    </div>
-                    <motion.div
-                        {...fadeUp(0.2)}
-                        className="mt-6 flex items-start gap-3 rounded-xl border border-amber-200/60 bg-linear-to-r from-amber-50/50 to-yellow-50/50 px-5 py-4 dark:border-amber-800/20 dark:from-amber-950/20 dark:to-yellow-950/20"
-                    >
-                        <Info size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                        <p className="text-xs leading-relaxed text-gray-700 dark:text-white/45">
-                            The on-device model requires a modern browser with WebAssembly support. The server-side fallback is rate-limited via Redis — if you hit the limit, wait 60 seconds and try again.
-                        </p>
-                    </motion.div>
-                </section>
-
-                {/* 4. OCR Document Formatter */}
-                <section id="ocr" className="mb-28 scroll-mt-24">
-                    <SectionLabel>Image Tools</SectionLabel>
-                    <motion.h2
-                        {...fadeUp(0.06)}
-                        className="mb-2 text-3xl font-bold tracking-tight"
-                        style={{ fontFamily: "var(--font-space-grotesk)" }}
-                    >
-                        OCR Document Formatter
-                    </motion.h2>
-                    <motion.p {...fadeUp(0.1)} className="mb-8 text-gray-600 dark:text-white/50">
-                        Extract text from images using Gemini, OCR.Space, or Tesseract.js and export as .docx.
-                        <Link href="/image/ocr-doc-formatter" className="ml-2 inline-flex items-center gap-1 text-blue-600 underline underline-offset-2 dark:text-blue-400">
-                            Open Tool → <ArrowRight size={14} />
-                        </Link>
-                    </motion.p>
-
-                    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                        {OCR_STEPS.map((step, idx) => (
-                            <StepCard key={step.title} step={step} index={idx} />
-                        ))}
-                    </div>
-                    <div className="mt-10">
-                        <ConfigTable rows={OCR_CONFIG} />
-                    </div>
-                    <motion.div
-                        {...fadeUp(0.2)}
-                        className="mt-6 flex items-start gap-3 rounded-xl border border-blue-200/60 bg-linear-to-r from-blue-50/50 to-indigo-50/50 px-5 py-4 dark:border-blue-800/20 dark:from-blue-950/20 dark:to-indigo-950/20"
-                    >
-                        <Info size={16} className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-400" />
-                        <p className="text-xs leading-relaxed text-gray-700 dark:text-white/45">
-                            Gemini requires a valid GOOGLE_API_KEY environment variable set on the server. OCR.Space uses a shared free-tier key with rate limits. For fully private extraction with no network calls, use Tesseract.js.
-                        </p>
-                    </motion.div>
-                </section>
-
-                {/* 5. Favicon Generator */}
+                {/* 3. Favicon Generator */}
                 <section id="favicon" className="mb-28 scroll-mt-24">
                     <SectionLabel>Image Tools</SectionLabel>
                     <motion.h2
@@ -1012,7 +845,7 @@ export default function HelpPage() {
                         Favicon Generator
                     </motion.h2>
                     <motion.p {...fadeUp(0.1)} className="mb-8 text-gray-600 dark:text-white/50">
-                        Generate multi‑resolution .ico favicons from a single image.
+                        Generate multi‑resolution .ico, PNG, SVG, Apple Touch, and PWA favicon packages locally in your browser.
                         <Link href="/image/generate-favicon" className="ml-2 inline-flex items-center gap-1 text-blue-600 underline underline-offset-2 dark:text-blue-400">
                             Open Tool → <ArrowRight size={14} />
                         </Link>
@@ -1029,7 +862,7 @@ export default function HelpPage() {
                     >
                         <Info size={16} className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-400" />
                         <p className="text-xs leading-relaxed text-gray-700 dark:text-white/45">
-                            The .ico file embeds all four resolutions in a single file. Browsers automatically pick the best resolution. For modern browsers you can also use the PNG directly via &lt;link rel=&apos;icon&apos; type=&apos;image/png&apos;&gt;.
+                            The generated favicons.zip includes a multi-resolution favicon.ico alongside OxiPNG-optimized PNG sizes, apple-touch-icon.png, Android PWA assets, site.webmanifest, and ready-to-paste HTML &amp; Next.js snippets.
                         </p>
                     </motion.div>
                 </section>
@@ -1217,21 +1050,21 @@ export default function HelpPage() {
                             {
                                 browser: "Chrome / Edge",
                                 support: "Full",
-                                note: "Best support for all tools. Canvas API, WebAssembly (@imgly), Web Workers, crypto.subtle, and WebP output all work fully.",
+                                note: "Best support for all tools. Canvas API, WebAssembly, Web Workers, crypto.subtle, and WebP output all work fully.",
                                 ok: true,
                                 icon: Globe,
                             },
                             {
                                 browser: "Firefox",
                                 support: "Good",
-                                note: "Full Canvas and Web Worker support. WebP output works. @imgly WebAssembly model loads correctly. HEIC decode may fail.",
+                                note: "Full Canvas, WebAssembly, and Web Worker support. WebP output works reliably. HEIC decode may vary.",
                                 ok: true,
                                 icon: Shield,
                             },
                             {
                                 browser: "Safari (16+)",
                                 support: "Good",
-                                note: "WebP output works in Safari 16+. @imgly WebAssembly supported. HEIC decode available natively. Older Safari versions have limited WebP support.",
+                                note: "WebP output and WebAssembly codecs work in Safari 16+. HEIC decode available natively. Older Safari versions have limited WebP support.",
                                 ok: true,
                                 icon: MonitorSmartphone,
                             },
@@ -1283,10 +1116,7 @@ export default function HelpPage() {
                         <Keyboard size={16} className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-400" />
                         <p className="text-xs leading-relaxed text-gray-700 dark:text-white/45">
                             Different tools have different browser requirements: <br />
-                            • Batch Compressor, Converter, Resizer — Canvas API + crypto.subtle (HTTPS) <br />
-                            • AI Background Removal — WebAssembly (on-device) or network (fallback) <br />
-                            • OCR Formatter — network access for Gemini/OCR.Space; Tesseract.js is local <br />
-                            • Favicon Generator — server-side Sharp pipeline (always works) <br />
+                            • Batch Compressor, Converter, Resizer, Favicon Generator — Canvas API, Web Workers &amp; WASM (100% local) <br />
                             • Diagram Studio — localStorage for persistence <br />
                             • JSON Viewer — Web Workers for non-blocking parse <br />
                             All tools follow WCAG 2.2 AA with keyboard-first interactions.
